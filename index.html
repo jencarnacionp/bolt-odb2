@@ -2,103 +2,172 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f7f5">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0a0e0c">
+<meta name="color-scheme" content="light dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Bolt OBD2">
 <title>Bolt EV OBD2</title>
 <meta name="robots" content="noindex, nofollow">
 <meta name="claude:search" content="Web app para leer por Bluetooth un adaptador OBD2 tipo ELM327 y ver en vivo la batería, celdas, temperaturas, carga y consumo de un Chevrolet Bolt EV. Tiene panel en vivo, escaneo de celdas, consola de comandos de solo lectura, registro exportable a CSV y modo demo. Pensada para abrirse en un navegador con Web Bluetooth en el iPhone.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
 <script>
 window.__bootErr = [];
 window.addEventListener('error', e => { window.__bootErr.push('Error de script: ' + (e.message || e)); var s = document.getElementById('status'); if (s) { s.textContent = window.__bootErr.join(' · '); s.className = 'err'; } });
 window.addEventListener('unhandledrejection', e => { var r = e.reason || {}; var m = 'Error sin manejar (' + (r.name || 'Error') + '): ' + (r.message || r); var s = document.getElementById('status'); if (s) { s.textContent = m; s.className = 'err'; } });
 </script>
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b0d0c);--ink:light-dark(#0f1211,#eef3f0);--mut:light-dark(#5b625f,#9aa49f);--line:light-dark(#e3e7e5,#232826);--card:light-dark(#f5f7f6,#141816);--mint:#b8f5d0;--minti:light-dark(#0f5132,#b8f5d0);--warn:light-dark(#8a4b00,#ffc978);--bad:light-dark(#a1121b,#ff8a8a)}
+:root{color-scheme:light dark;
+--bg:light-dark(#f4f7f5,#0a0e0c);--bg2:light-dark(#ffffff,#111714);--card:light-dark(#ffffff,#151c18);--card2:light-dark(#eef3f0,#1c2420);
+--ink:light-dark(#0e1512,#eef4f0);--mut:light-dark(#5e6a64,#93a19a);--line:light-dark(#dde5e0,#26302b);
+--acc:light-dark(#0c8f52,#3ee08f);--acci:light-dark(#ffffff,#062615);--accs:light-dark(#e2f6ea,#123323);
+--warn:light-dark(#9a5a00,#ffc46b);--warns:light-dark(#fff3dc,#33270f);--bad:light-dark(#b3121e,#ff8a8a);--bads:light-dark(#fde8ea,#3a1517);
+--regen:light-dark(#0c8f52,#3ee08f);--use:light-dark(#c46a00,#ffb24d);
+--r:16px;--sh:light-dark(0 1px 2px rgba(10,30,20,.06),0 0 0 rgba(0,0,0,0));
+--num:-apple-system,"SF Pro Display",system-ui,"Segoe UI",Roboto,sans-serif}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;padding-bottom:env(safe-area-inset-bottom)}
-h1,h2,.big{font-family:"Space Grotesk",Inter,sans-serif}
-h1{font-size:34px;line-height:1.05;margin:0}
-h2{font-size:22px;margin:28px 0 10px}
-.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
-button,select,input{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 14px}
-button{cursor:pointer;font-weight:600}
-button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-button:disabled{opacity:.45}
-:focus-visible{outline:3px solid #2bb673;outline-offset:2px}
-header{padding:18px 0 12px}
+html{-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;overscroll-behavior:none;background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,"SF Pro Text",system-ui,"Segoe UI",Roboto,sans-serif;overflow-x:clip;padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+h1,h2{font-family:var(--num);letter-spacing:-.01em}
+h1{font-size:22px;line-height:1.1;margin:0;font-weight:700}
+h2{font-size:13px;margin:26px 0 10px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--mut)}
+.wrap{max-width:1100px;margin:0 auto;padding:0 16px}
+button,select,input{font:inherit;font-size:16px;min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 16px}
+button,[role=tab]{cursor:pointer;font-weight:600;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:transform .12s ease-out,background .12s,opacity .12s}
+button:active:not(:disabled){transform:scale(.97)}
+button.pri{background:var(--acc);color:var(--acci);border-color:transparent}
+button:disabled{opacity:.4}
+@media (hover:hover) and (pointer:fine){button:hover:not(:disabled){filter:brightness(1.06)}}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-#status{margin:10px 0 0;color:var(--mut);font-size:15px}
-#status.err{color:var(--bad)}
-#diagWrap{margin-top:8px;font-size:14px;color:var(--mut)}#diagWrap pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0}
-#demo{display:none;background:var(--warn);color:var(--bg);font-weight:600;padding:8px 16px;text-align:center}
-.hero{background:var(--mint);color:#06281a}
-.hero .wrap{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;padding-block:22px}
-.soc{font-size:96px;line-height:.95;font-weight:700}
-.soc small{font-size:36px}
-.hk{font-size:14px;opacity:.8}
-.hstats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px;align-content:center}
-.hstats b{display:block;font-family:"Space Grotesk";font-size:30px;line-height:1.1}
-.pbar{height:14px;border-radius:7px;background:rgba(6,40,26,.15);margin-top:12px;position:relative;overflow:hidden}
-.pbar i{position:absolute;top:0;bottom:0;left:50%;background:#06281a}
-nav{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line)}
-nav .wrap{display:flex;gap:4px;overflow-x:auto;padding-block:6px}
-nav button{border:0;background:none;flex:none}
-nav button[aria-selected=true]{background:var(--card);color:var(--minti)}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:10px}
-.m{background:var(--card);border-radius:12px;padding:10px 12px}
-.m .n{font-size:13px;color:var(--mut)}
-.m .v{font-family:"Space Grotesk";font-size:26px;line-height:1.2}
-.m .v.na{font-size:16px;color:var(--mut)}
-.tag{display:inline-block;font-size:11px;border-radius:5px;padding:0 5px;margin-left:4px;vertical-align:1px;border:1px solid currentColor}
-.tC{color:var(--minti)}.tV{color:var(--warn)}.tS{color:var(--mut)}
+/* header */
+header{padding:calc(14px + env(safe-area-inset-top)) 0 12px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.brand{display:flex;align-items:center;gap:10px}
+.logo{width:36px;height:36px;border-radius:10px;background:var(--acc);display:grid;place-items:center;flex:none}
+.logo svg{width:20px;height:20px}
+.brand small{display:block;font-size:12px;color:var(--mut);font-weight:500}
+.pill{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;padding:6px 11px;border-radius:999px;background:var(--card2);color:var(--mut);white-space:nowrap}
+.pill i{width:8px;height:8px;border-radius:50%;background:currentColor}
+.pill[data-s=live]{background:var(--accs);color:var(--acc)}.pill[data-s=live] i{animation:pulse 1.6s ease-in-out infinite}
+.pill[data-s=busy],.pill[data-s=demo]{background:var(--warns);color:var(--warn)}
+.pill[data-s=err]{background:var(--bads);color:var(--bad)}
+@keyframes pulse{50%{opacity:.35}}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.actions .pri{grid-column:1/-1;min-height:52px;font-size:17px}
+#status{margin:10px 0 0;color:var(--mut);font-size:14px;line-height:1.4}
+#status.err{color:var(--bad);background:var(--bads);padding:10px 12px;border-radius:12px}
+#diagWrap{margin-top:8px;font-size:14px;color:var(--mut)}#diagWrap summary{cursor:pointer;padding:6px 0}#diagWrap pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0}
+#demo{display:none;background:var(--warn);color:var(--bg);font-weight:700;font-size:14px;padding:calc(8px + env(safe-area-inset-top)) 16px 8px;text-align:center}
+/* hero */
+.hero{padding-block:4px 6px}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh)}
+.socCard{padding:18px;display:flex;flex-direction:column;align-items:center;text-align:center;background:radial-gradient(120% 90% at 50% 0%,var(--accs),var(--card) 70%)}
+.ring{position:relative;width:min(62vw,230px);aspect-ratio:1}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:10}
+.ring .trk{stroke:var(--card2)}
+.ring .val{stroke:var(--acc);stroke-linecap:round;transition:stroke-dashoffset .6s ease-out,stroke .3s}
+.ring .mid{position:absolute;inset:0;display:grid;place-content:center}
+.soc{font-family:var(--num);font-size:64px;line-height:1;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.soc small{font-size:24px;font-weight:600;margin-left:2px;color:var(--mut)}
+.hk{font-size:13px;color:var(--mut);line-height:1.35}
+.socCard .hk{margin-top:4px}
+.flow{width:100%;margin-top:16px}
+.pbar{height:10px;border-radius:5px;background:var(--card2);position:relative;overflow:hidden}
+.pbar::after{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;width:2px;margin-left:-1px;background:var(--mut);opacity:.5}
+.pbar i{position:absolute;top:0;bottom:0;left:50%;background:var(--use);border-radius:5px;transition:left .4s ease-out,width .4s ease-out}
+.pbar i.rg{background:var(--regen)}
+.flowL{display:flex;justify-content:space-between;margin-top:6px;font-size:12px;color:var(--mut)}
+.hstats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-content:start}
+.hstats>div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.hstats b{display:block;font-family:var(--num);font-size:24px;line-height:1.15;font-weight:650;letter-spacing:-.01em;font-variant-numeric:tabular-nums;margin-top:2px;overflow-wrap:anywhere}
+.hstats .sohT{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--accs);border-color:transparent}
+.hstats .sohT b{font-size:30px;color:var(--acc)}
+.hstats .sohT #hSohSub{display:block;font-size:13px;margin-top:2px;font-variant-numeric:tabular-nums}
+.sohT .gauge{width:56px;height:56px;flex:none}
+.sohT .gauge circle{fill:none;stroke-width:6}
+/* tabs */
+nav{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 82%,transparent);-webkit-backdrop-filter:saturate(1.6) blur(14px);backdrop-filter:saturate(1.6) blur(14px);border-bottom:1px solid var(--line);margin-top:12px;padding-top:env(safe-area-inset-top)}
+nav .wrap{display:flex;gap:6px;overflow-x:auto;padding-block:8px;scrollbar-width:none;overscroll-behavior-x:contain}
+nav .wrap::-webkit-scrollbar{display:none}
+nav button{border:0;background:none;flex:none;min-height:38px;padding:0 14px;border-radius:999px;color:var(--mut);font-size:15px}
+nav button[aria-selected=true]{background:var(--ink);color:var(--bg)}
+/* metric tiles */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,160px),1fr));gap:8px}
+.m{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.m .n{font-size:13px;color:var(--mut);line-height:1.3}
+.m .v{font-family:var(--num);font-size:22px;line-height:1.25;font-weight:650;margin-top:4px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.m .v.na{font-size:15px;color:var(--mut);font-weight:500}
+.sohBox{margin-top:8px;padding:16px}
+.sohBox .v{font-size:32px!important;color:var(--acc)}
+.tag{display:inline-block;font-size:10px;font-weight:600;border-radius:5px;padding:0 5px;margin-left:3px;vertical-align:1px;border:1px solid currentColor;letter-spacing:.02em;white-space:nowrap}
+.tC{color:var(--acc)}.tV{color:var(--warn)}.tS{color:var(--mut)}
 .note{font-size:14px;color:var(--mut);max-width:70ch}
 section{display:none;padding-bottom:30px}section.on{display:block}
-#cells{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:4px;margin-top:12px}
-#cells div{font-size:12px;background:var(--card);border-radius:6px;padding:4px;text-align:center;border-bottom:4px solid var(--line)}
-#cells .lo{border-bottom-color:var(--bad)}#cells .hi{border-bottom-color:#2bb673}
-pre{background:var(--card);border-radius:10px;padding:10px;max-height:50vh;overflow:auto;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
+#cells{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:5px;margin-top:12px}
+#cells div{font-size:12px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:5px 4px;text-align:center;border-bottom:4px solid var(--line);font-variant-numeric:tabular-nums}
+#cells .lo{border-bottom-color:var(--bad)}#cells .hi{border-bottom-color:var(--acc)}
+pre{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;max-height:50vh;overflow:auto;font:13px/1.45 ui-monospace,"SF Mono",Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;overscroll-behavior:contain}
 table{border-collapse:collapse;width:100%;font-size:14px}
-th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
-.scroll{overflow-x:auto}
-footer{border-top:1px solid var(--line);padding:18px 0 30px;color:var(--mut);font-size:14px}
-@media(max-width:700px){.hero .wrap{grid-template-columns:minmax(0,1fr)}.soc{font-size:80px}h1{font-size:30px}}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mut);font-weight:600;font-size:13px}
+.scroll{overflow-x:auto;overscroll-behavior-x:contain}
+footer{border-top:1px solid var(--line);padding:18px 0 30px;color:var(--mut);font-size:13px}
+footer b{color:var(--ink);font-weight:600}
+@media(min-width:760px){.actions{display:flex}.actions .pri{min-height:46px;font-size:16px}h1{font-size:26px}}
+@media(max-width:700px){.hero .wrap{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
 <div id="demo">MODO DEMO: datos ficticios generados por la app. No son de tu carro.</div>
 <header class="wrap">
-  <h1>Bolt EV en vivo</h1>
-  <div class="row" style="margin-top:12px">
+  <div class="top">
+    <div class="brand">
+      <div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" style="stroke:var(--acci)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></div>
+      <div><h1>Bolt EV en vivo</h1><small>OBD2 · Veepeak BLE · solo lectura</small></div>
+    </div>
+    <span class="pill" id="pill" data-s="off" role="status"><i></i><span id="pillT">Sin conectar</span></span>
+  </div>
+  <div class="actions">
     <button class="pri" id="bConnect">Conectar adaptador</button>
     <button id="bDemo">Probar en demo</button>
     <button id="bStop" disabled>Desconectar</button>
   </div>
-  <p id="status">Sin conectar. Abre esta página en Bluefy, enciende el carro y toca Conectar adaptador.</p>
+  <p id="status">Abre esta página en Bluefy, enciende el carro y toca Conectar adaptador.</p>
   <details id="diagWrap"><summary>Diagnóstico del navegador</summary><pre id="diagBox" class="note"></pre><button id="bDiagCopy">Copiar diagnóstico</button></details>
 </header>
 
 <div class="hero" aria-live="polite">
   <div class="wrap">
-    <div>
-      <div class="hk">Carga del tablero (SOC) <span class="tag" style="color:#06281a">comunidad ✓</span></div>
-      <div class="soc"><span id="hSoc">--</span><small>%</small></div>
+    <div class="card socCard">
+      <div class="ring">
+        <svg viewBox="0 0 120 120" aria-hidden="true"><circle class="trk" cx="60" cy="60" r="52"/><circle class="val" id="hRing" cx="60" cy="60" r="52" stroke-dasharray="326.7" stroke-dashoffset="326.7"/></svg>
+        <div class="mid">
+          <div class="soc"><span id="hSoc">--</span><small>%</small></div>
+          <div class="hk">Carga del tablero <span class="tag tC">comunidad ✓</span></div>
+        </div>
+      </div>
       <div class="hk" id="hSocRaw">SOC real: --</div>
-      <div class="pbar" title="Potencia: derecha descarga, izquierda regeneración (signo por verificar)"><i id="hBar" style="width:0"></i></div>
-      <div class="hk" style="display:flex;justify-content:space-between"><span>Regeneración</span><span>Consumo</span></div>
+      <div class="flow">
+        <div class="pbar" title="Potencia: derecha consumo, izquierda regeneración (signo por verificar)"><i id="hBar" style="width:0"></i></div>
+        <div class="flowL"><span>◀ Regeneración</span><span>Consumo ▶</span></div>
+      </div>
     </div>
     <div class="hstats">
+      <div class="sohT"><div><span class="hk">Salud de la batería (SoH, calculada)</span><b id="hSoh">--</b><span class="hk" id="hSohSub"></span></div>
+        <svg class="gauge" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="25" style="stroke:var(--card)"/><circle id="hSohRing" cx="30" cy="30" r="25" stroke-linecap="round" stroke-dasharray="157.1" stroke-dashoffset="157.1" transform="rotate(-90 30 30)" style="stroke:var(--acc);transition:stroke-dashoffset .6s ease-out"/></svg></div>
       <div><span class="hk">Potencia HV</span><b id="hPow">--</b></div>
       <div><span class="hk">Velocidad</span><b id="hSpd">--</b></div>
-      <div><span class="hk">Voltaje / corriente</span><b id="hVA">--</b></div>
+      <div><span class="hk">Voltaje · corriente</span><b id="hVA">--</b></div>
       <div><span class="hk">Consumo instantáneo</span><b id="hWh">--</b></div>
       <div><span class="hk">Delta de celdas</span><b id="hDelta">--</b></div>
-      <div><span class="hk">12V (adaptador)</span><b id="h12">--</b></div>
-      <div><span class="hk">Salud batería (SoH, calculada)</span><b id="hSoh">--</b></div>
+      <div><span class="hk">Batería 12V</span><b id="h12">--</b></div>
     </div>
   </div>
 </div>
@@ -108,9 +177,9 @@ footer{border-top:1px solid var(--line);padding:18px 0 30px;color:var(--mut);fon
 <main class="wrap">
   <section id="t-panel">
     <h2>Batería</h2><div class="grid" data-g="bat"></div>
-    <div class="m" style="margin-top:10px">
+    <div class="m sohBox">
       <div class="n">Salud de la batería (SoH), calculada</div>
-      <div class="row" style="align-items:baseline"><span id="soh" class="v" style="font-size:28px">--</span><span class="n" id="sohCap">capacidad leída: --</span></div>
+      <div class="row" style="align-items:baseline"><span id="soh" class="v">--</span><span class="n" id="sohCap">capacidad leída: --</span></div>
       <label class="n" for="refSel">Capacidad nominal de referencia</label>
       <div class="row"><select id="refSel" style="flex:1 1 260px"></select><input id="refAh" type="number" inputmode="decimal" step="0.1" placeholder="Ah" style="flex:0 1 120px"></div>
       <p class="note">El Bolt no tiene un PID de SoH en las fuentes públicas que revisé, así que la app lo calcula: SoH = capacidad que reporta el BECM (22 45F9, en Ah) ÷ capacidad nominal [INFERENCIA]. Por defecto usa los 64 kWh de la etiqueta de tu pack [CONFIRMADO] ÷ 350 V nominal (96 grupos en serie × 3.65 V por celda = 350.4 V, según allev.info) = 182.9 Ah. Que GM calcule la capacidad exactamente así para este pack renovado está por verificar [VERIFICAR]; por eso puedes elegir otra referencia o escribir la tuya.</p>
@@ -170,7 +239,7 @@ footer{border-top:1px solid var(--line);padding:18px 0 30px;color:var(--mut);fon
   </section>
 </main>
 
-<footer><div class="wrap">Powered by Arq. TI Jorge Encarnacion · Solo lectura: esta app no borra códigos ni cambia configuraciones del carro.</div></footer>
+<footer><div class="wrap"><b>Powered by Arq. TI Jorge Encarnacion</b> · Solo lectura: esta app no borra códigos ni cambia configuraciones del carro.</div></footer>
 
 <script>
 /* Bolt OBD core: PID table, ELM327 driver, ISO-TP parsing, demo adapter.
@@ -537,7 +606,7 @@ footer{border-top:1px solid var(--line);padding:18px 0 30px;color:var(--mut);fon
 const B = window.BoltOBD, $ = id => document.getElementById(id);
 const ALL = B.PIDS, byK = Object.fromEntries(ALL.map(p => [p.k, p]));
 const st = {};               // k -> {v, ts, ok, fails, err, unsup}
-let elm = null, transport = null, running = false, paused = 0, demo = false, v12 = null;
+let elm = null, transport = null, running = false, paused = 0, demo = false, v12 = null, connecting = false, gen = 0;
 let rows = [], recording = false, lastRow = 0;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 // Full 128-bit UUID strings: Bluefy rejects 16-bit numbers/aliases in requestDevice with a bare "2"
@@ -554,7 +623,8 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 const fmt = (v, d) => v == null || !isFinite(v) ? '--' : v.toLocaleString('es-DO', { minimumFractionDigits: d, maximumFractionDigits: d });
 const val = k => st[k] && st[k].ok ? st[k].v : null;
 
-function status(msg, err) { const s = $('status'); s.textContent = msg; s.className = err ? 'err' : ''; }
+function status(msg, err) { const s = $('status'); s.textContent = msg; s.className = err ? 'err' : ''; if (err) setPill('err', 'Error'); }
+function setPill(s, t) { $('pill').dataset.s = s; $('pillT').textContent = t; }
 
 // ---------- tabs ----------
 const TABS = [['panel', 'Panel'], ['celdas', 'Celdas'], ['carga', 'Carga'], ['consola', 'Consola'], ['registro', 'Registro'], ['pids', 'PIDs y fuentes']];
@@ -585,6 +655,9 @@ function paint(k) {
 function paintHero() {
   const soc = val('soc'), raw = val('socRaw'), v = val('hvV'), a = val('hvA') ?? val('packA'), spd = val('speed') ?? val('spdStd');
   $('hSoc').textContent = soc == null ? '--' : fmt(soc, 1);
+  const C = 326.7, socF = soc == null ? 0 : Math.max(0, Math.min(1, soc / 100));
+  $('hRing').style.strokeDashoffset = C * (1 - socF);
+  $('hRing').style.stroke = soc == null ? '' : soc < 15 ? 'var(--bad)' : soc < 30 ? 'var(--use)' : '';
   $('hSocRaw').textContent = 'SOC real: ' + (raw == null ? '--' : fmt(raw, 2) + ' %') + ' [VERIFICAR]';
   const kw = v != null && a != null ? v * a / 1000 : null;
   $('hPow').textContent = kw == null ? '--' : fmt(kw, 1) + ' kW';
@@ -595,14 +668,17 @@ function paintHero() {
   $('hDelta').textContent = mn != null && mx != null ? fmt((mx - mn) * 1000, 0) + ' mV' : '--';
   $('h12').textContent = v12 == null ? '--' : fmt(v12, 1) + ' V';
   const bar = $('hBar'), f = kw == null ? 0 : Math.max(-1, Math.min(1, kw / 150));
-  bar.style.left = (f < 0 ? 50 + f * 50 : 50) + '%'; bar.style.width = Math.abs(f) * 50 + '%';
+  bar.style.left = (f < 0 ? 50 + f * 50 : 50) + '%'; bar.style.width = Math.abs(f) * 50 + '%'; bar.classList.toggle('rg', f < 0);
   const cap = val('capAh') ?? val('capAhOld'), ref = parseFloat($('refAh').value);
   $('kwh1').textContent = cap == null ? '--' : fmt(cap * 0.32, 1);
   $('kwh2').textContent = cap == null ? '--' : fmt(cap * 0.35, 1);
   const sh = B.soh(cap, ref);
   $('soh').textContent = sh == null ? '--' : fmt(sh, 1) + ' %';
+  const capSrc = val('capAh') != null ? '22 45F9' : val('capAhOld') != null ? '22 41A3 (respaldo)' : '';
   $('hSoh').textContent = sh == null ? '--' : fmt(sh, 1) + ' %';
-  $('sohCap').textContent = 'capacidad leída: ' + (cap == null ? '--' : fmt(cap, 1) + ' Ah') + (ref > 0 ? ' · referencia ' + fmt(ref, 1) + ' Ah' : '');
+  $('hSohRing').style.strokeDashoffset = 157.1 * (1 - (sh == null ? 0 : Math.max(0, Math.min(1, sh / 100))));
+  $('hSohSub').textContent = cap == null ? '' : fmt(cap, 1) + ' Ah ÷ ' + (ref > 0 ? fmt(ref, 1) : '--') + ' Ah';
+  $('sohCap').textContent = 'capacidad leída: ' + (cap == null ? '--' : fmt(cap, 1) + ' Ah (PID ' + capSrc + ')') + (ref > 0 ? ' · referencia ' + fmt(ref, 1) + ' Ah' : '');
   const acv = val('acV'), aca = val('acA'), chv = val('chV'), dca = val('dcA');
   $('acKw').textContent = acv != null && aca != null ? fmt(acv * aca / 1000, 2) + ' kW' : '--';
   $('dcKw').textContent = chv != null && dca != null ? fmt(chv * dca / 1000, 1) + ' kW' : '--';
@@ -639,14 +715,14 @@ function showDiag(extra) {
 }
 showDiag();
 $('bDiagCopy').onclick = async () => { try { await navigator.clipboard.writeText($('diagBox').textContent); $('bDiagCopy').textContent = 'Copiado'; } catch (e) { $('bDiagCopy').textContent = 'No se pudo copiar'; } };
-const withTimeout = (p, ms, msg) => Promise.race([p, new Promise((_, rej) => setTimeout(() => { const e = new Error(msg); e.name = 'TimeoutError'; rej(e); }, ms))]);
+const withTimeout = (p, ms, msg) => { let t; return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => { const e = new Error(msg); e.name = 'TimeoutError'; rej(e); }, ms); })]).finally(() => clearTimeout(t)); };
 
 // ---------- Bluetooth transport ----------
 class BleTransport {
   constructor() { this.onData = () => {}; this.dec = new TextDecoder(); this.enc = new TextEncoder(); this.gattMap = []; this.probeLog = []; this.rxHex = []; this.started = new Set(); this.probing = null; this.probeBuf = ''; this.attempts = []; }
   async connect() {
     if (!navigator.bluetooth) { const e = new Error('Este navegador no tiene Web Bluetooth en esta página (navigator.bluetooth no existe). En el iPhone ábrela en Bluefy; si ya estás en Bluefy, el marco donde se muestra la página lo está bloqueando.'); e.name = 'NoBluetooth'; throw e; }
-    status('Pidiéndole a Bluefy la lista de adaptadores… (si en 20 segundos no sale nada, la página te dirá por qué)');
+    status('Pidiéndole a Bluefy la lista de adaptadores… (tienes 60 segundos para elegirlo)');
     try { navigator.bluetooth.setScreenDimEnabled && navigator.bluetooth.setScreenDimEnabled(false); } catch (e) {}
     const tries = [
       ['todos los equipos + servicios OBD', { acceptAllDevices: true, optionalServices: SERVICES }],
@@ -656,7 +732,7 @@ class BleTransport {
     this.attempts = [];
     for (const [label, opts] of tries) {
       try {
-        this.dev = await withTimeout(navigator.bluetooth.requestDevice(opts), 20000, 'Bluefy no mostró la lista de adaptadores en 20 segundos');
+        this.dev = await withTimeout(navigator.bluetooth.requestDevice(opts), 60000, 'No se eligió un adaptador en 60 segundos (o Bluefy no mostró la lista)');
         this.attempts.push(label + ': OK');
         break;
       } catch (e) {
@@ -685,6 +761,8 @@ class BleTransport {
     const txs = all.filter(x => x.c.properties.write || x.c.properties.writeWithoutResponse);
     const cands = [];
     const add = (rx, tx) => { if (rx && tx && !cands.some(p => p.rx === rx.c && p.tx === tx.c)) cands.push({ rx: rx.c, tx: tx.c, svc: rx.s.uuid }); };
+    let saved = null; try { saved = JSON.parse(localStorage.getItem('bolt.ble.pair') || 'null'); } catch (e) {}
+    if (saved) add(rxs.find(x => short(x.c.uuid) === saved.rx), txs.find(x => short(x.c.uuid) === saved.tx));
     for (const k of KNOWN_PAIRS) add(rxs.find(x => short(x.c.uuid) === k.rx), txs.find(x => short(x.c.uuid) === k.tx));
     for (const r of rxs) for (const t of txs) if (r.s === t.s) add(r, t);
     for (const r of rxs) for (const t of txs) add(r, t);
@@ -695,12 +773,13 @@ class BleTransport {
       if (p.tx.properties.writeWithoutResponse && p.tx.writeValueWithoutResponse) modes.push('sin respuesta');
       if (p.tx.properties.write) modes.push('con respuesta');
       if (!modes.length) modes.push('con respuesta');
+      if (saved && short(p.rx.uuid) === saved.rx && short(p.tx.uuid) === saved.tx && modes.includes(saved.mode)) modes.sort((a, b) => (b === saved.mode) - (a === saved.mode));
       for (const mode of modes) {
         const label = short(p.rx.uuid) + '→ / ' + short(p.tx.uuid) + '← (' + mode + ')';
         status('Probando canal ' + label + '…');
         const got = await this.probe(p, mode);
         this.probeLog.push(label + ': ' + (got.err ? 'error ' + got.err : got.text ? 'respondió ' + JSON.stringify(got.text.slice(0, 40)) : 'sin bytes'));
-        if (got.text) { this.rx = p.rx; this.tx = p.tx; this.svc = p.svc; this.mode = mode; break; }
+        if (got.text) { this.rx = p.rx; this.tx = p.tx; this.svc = p.svc; this.mode = mode; try { localStorage.setItem('bolt.ble.pair', JSON.stringify({ rx: short(p.rx.uuid), tx: short(p.tx.uuid), mode })); } catch (e) {} break; }
       }
       if (this.rx) break;
     }
@@ -758,6 +837,8 @@ const trace = [];
 function logCmd(c, lines) { trace.push(c + ' → ' + lines.join(' | ')); if (trace.length > 300) trace.shift(); }
 
 async function start(useDemo) {
+  if (connecting) { status('Ya estoy conectando; espera a que termine.'); return; }
+  const my = ++gen; connecting = true; setPill('busy', 'Conectando…'); setButtons();
   stop(true);
   demo = useDemo; $('demo').style.display = demo ? 'block' : 'none';
   transport = demo ? new B.DemoTransport() : new BleTransport();
@@ -767,11 +848,14 @@ async function start(useDemo) {
     if (!demo) { const c = await transport.connect(); info = (c.name || 'adaptador') + ' · canal ' + c.rx + '/' + c.tx; showDiag('Conexión:\n' + transport.diagText()); }
     status('Inicializando el adaptador…');
     const r = await elm.init();
-    running = true; setButtons();
+    if (my !== gen) return;
+    connecting = false; running = true; setButtons();
+    $('diagWrap').open = false;
     status((demo ? 'DEMO activo. ' : 'Conectado: ' + info + '. ') + 'Adaptador: ' + (r.banner || r.id || 'ELM327') + '. Leyendo datos…');
     loop();
   } catch (e) {
-    running = false; setButtons();
+    if (my !== gen) return; // a newer connect attempt owns the screen
+    connecting = false; running = false; setButtons();
     let m = e && e.message || String(e);
     const nm = e && e.name || 'Error';
     if (nm === 'NotFoundError') m = 'No elegiste ningún adaptador (o no apareció). Revisa que el carro esté encendido y el Veepeak con luz.';
@@ -787,11 +871,13 @@ async function start(useDemo) {
   }
 }
 function stop(quiet) {
+  if (!quiet) { gen++; connecting = false; }
   running = false; if (transport && transport.disconnect) transport.disconnect();
-  setButtons(); if (!quiet) status('Desconectado.');
+  if (!quiet) setPill('off', 'Sin conectar'); setButtons(); if (!quiet) status('Desconectado.');
 }
 function onDisconnected() { if (running) { running = false; setButtons(); status('El adaptador se desconectó. Toca Conectar adaptador para volver.', true); } }
-function setButtons() { $('bStop').disabled = !running; $('bConnect').disabled = running && !demo; }
+function setButtons() {
+  if (connecting) setPill('busy', 'Conectando…'); else if (running) setPill(demo ? 'demo' : 'live', demo ? 'Demo' : 'En vivo'); else if ($('pill').dataset.s !== 'err') setPill('off', 'Sin conectar'); $('bStop').disabled = !running && !connecting; $('bConnect').disabled = connecting || (running && !demo); $('bDemo').disabled = connecting; }
 
 const last = {};
 async function loop() {
