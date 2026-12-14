@@ -22,7 +22,7 @@ window.addEventListener('unhandledrejection', e => { var r = e.reason || {}; var
 --ink:light-dark(#0e1512,#eef4f0);--mut:light-dark(#5e6a64,#93a19a);--line:light-dark(#dde5e0,#26302b);
 --acc:light-dark(#0c8f52,#3ee08f);--acci:light-dark(#ffffff,#062615);--accs:light-dark(#e2f6ea,#123323);
 --warn:light-dark(#9a5a00,#ffc46b);--warns:light-dark(#fff3dc,#33270f);--bad:light-dark(#b3121e,#ff8a8a);--bads:light-dark(#fde8ea,#3a1517);
---regen:light-dark(#0c8f52,#3ee08f);--use:light-dark(#c46a00,#ffb24d);
+--regen:light-dark(#0c8f52,#3ee08f);--use:light-dark(#c46a00,#ffb24d);--chg:light-dark(#0a5fc2,#6db3ff);--chgs:light-dark(#e3efff,#10233a);
 --r:16px;--sh:light-dark(0 1px 2px rgba(10,30,20,.06),0 0 0 rgba(0,0,0,0));
 --num:-apple-system,"SF Pro Display",system-ui,"Segoe UI",Roboto,sans-serif}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -92,6 +92,15 @@ header{padding:calc(14px + env(safe-area-inset-top)) 0 12px}
 .flowS{position:relative;height:16px;font-size:11px;color:var(--mut);margin-top:2px;font-variant-numeric:tabular-nums}
 .flowS span{position:absolute;top:0;transform:translateX(-50%)}.flowS span:first-child{transform:none}.flowS span:last-child{transform:translateX(-100%)}
 [hidden]{display:none!important}
+.chgBadge{margin-top:10px;display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;background:var(--chgs);color:var(--chg);font-weight:700;font-size:15px;font-variant-numeric:tabular-nums}
+.chgBadge::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--chg);animation:pulse 1.6s infinite}
+.pwrNow.ch b,.pwrNow.ch span{color:var(--chg)}
+.pbar i.ch{background:linear-gradient(270deg,var(--chg),light-dark(#5aa7ff,#a9d0ff))}
+.flow.ch .pbar{outline:2px solid var(--chg);outline-offset:2px}
+.ring .val.ch{stroke:var(--chg)}
+.chgHead{background:var(--chgs);border:1px solid transparent;border-radius:14px;padding:14px 16px;margin-bottom:12px}
+.chgHead b{display:block;font-family:var(--num);font-size:30px;font-weight:750;color:var(--chg);font-variant-numeric:tabular-nums}
+.chgHead.off{background:var(--card);border-color:var(--line)}.chgHead.off b{color:var(--mut)}
 .m.odd{border-color:var(--warn);background:var(--warns)}.m .chk{font-size:12px;color:var(--warn);margin-top:4px;line-height:1.3}
 .hstats .sub{display:block;font-size:12px;color:var(--mut);margin-top:2px;line-height:1.3}
 #noResp{margin-top:18px}#noResp summary{cursor:pointer;color:var(--mut);font-size:14px}
@@ -168,6 +177,7 @@ footer b{color:var(--ink);font-weight:600}
         </div>
       </div>
       <div class="hk" id="hSocRaw">SOC real: --</div>
+      <div class="chgBadge" id="hChg" hidden></div>
       <div class="flow" id="flow">
         <div class="pwrNow" id="pwrNow"><b id="pwrKw">--</b><span id="pwrLbl">kW</span></div>
         <div class="pbar" title="Potencia HV: derecha consumo, izquierda regeneración (signo por verificar)"><i id="hBar" style="width:0"></i></div>
@@ -227,9 +237,11 @@ footer b{color:var(--ink);font-weight:600}
   </section>
 
   <section id="t-carga">
-    <h2>Carga</h2><div class="grid" data-g="chg"></div>
-    <p class="note">Potencia AC = voltaje AC × corriente AC. Potencia DC rápida = voltaje del cargador × corriente del puerto DC. Ambas son cálculos de la app sobre PIDs por verificar.</p>
-    <div class="grid"><div class="m"><div class="n">Potencia AC entrando</div><div class="v" id="acKw">--</div></div><div class="m"><div class="n">Potencia DC rápida</div><div class="v" id="dcKw">--</div></div></div>
+    <h2>Carga</h2>
+    <div class="chgHead off" id="chgHead"><span class="hk" id="chgHeadT">Estado de carga</span><b id="chgHeadKw">--</b><span class="hk" id="chgHeadS"></span></div>
+    <div class="grid"><div class="m"><div class="n">Potencia AC entrando</div><div class="v" id="acKw">--</div></div><div class="m"><div class="n">Potencia a la batería (salida del cargador)</div><div class="v" id="outKw">--</div></div><div class="m"><div class="n">Eficiencia en vivo (salida ÷ entrada)</div><div class="v" id="effLive">--</div></div><div class="m"><div class="n">Potencia DC rápida</div><div class="v" id="dcKw">--</div></div></div>
+    <div class="grid" data-g="chg"></div>
+    <p class="note">Potencia AC = voltaje AC × corriente AC. Potencia a la batería = voltaje × corriente de salida del cargador. Potencia DC rápida = voltaje del cargador × corriente del puerto DC. Son cálculos de la app sobre PIDs por verificar. La "eficiencia (prueba pasiva)" es un valor que guarda el cargador de una prueba suya, no la eficiencia de este momento [INFERENCIA, por el nombre en la lista comunitaria]; la "eficiencia en vivo" es la cuenta de la app.</p>
   </section>
 
   <section id="t-consola">
@@ -677,9 +689,31 @@ function paint(k) {
   el.textContent = fmt(s.v, p.dec) + (p.unit ? ' ' + p.unit : '');
   el.className = 'v'; el.title = 'Bytes: ' + s.raw;
   if (AUXW.includes(k)) flagOdd(card, oddAux(s.v));
+  else if (RANGE[k]) flagOdd(card, RANGE[k][0](s.v) ? null : RANGE[k][1]);
 }
 const AUXW = ['wHeatCab', 'wAC', 'wHeatBat'];
-function hvKw() { const v = val('hvV'), a = val('hvA') ?? val('packA'); return v != null && a != null ? v * a / 1000 : null; }
+// plausibility windows: a value outside them is shown but flagged and not used in the hero
+const okHV = x => x != null && x >= 250 && x <= 420;
+const ok12 = x => x != null && x >= 9 && x <= 16;
+const RANGE = { hvV: [okHV, 'Fuera de rango (250–420 V). Mientras carga, el módulo del motor no parece reportar el voltaje real [INFERENCIA]; el panel usa otra fuente.'],
+  modVStd: [ok12, 'Fuera de rango (9–16 V): no es un voltaje real de 12V [INFERENCIA]; el panel usa otra fuente.'],
+  v12ecm: [ok12, 'Fuera de rango (9–16 V): no es un voltaje real de 12V [INFERENCIA]; el panel usa otra fuente.'] };
+function charging() {
+  const lvl = val('chgLvl'), aca = val('acA'), dca = val('dcA'), cha = val('chA');
+  const ac = lvl > 0 && aca != null && aca > 0.5, dc = dca != null && Math.abs(dca) > 2;
+  if (!ac && !dc) return null;
+  const acKw = ac && val('acV') != null ? val('acV') * aca / 1000 : null;
+  const outKw = val('chV') != null && cha != null ? val('chV') * Math.abs(cha) / 1000 : null;
+  const dcKw = dc && val('chV') != null ? val('chV') * Math.abs(dca) / 1000 : null;
+  return { ac, dc, lvl, acKw, outKw, dcKw, inKw: dc ? dcKw : acKw };
+}
+function packV() {
+  const v = val('hvV'); if (okHV(v)) return { v, src: '' };
+  const cv = val('chV'); if (charging() && okHV(cv)) return { v: cv, src: 'del cargador' };
+  const ca = val('cellAvg'); if (ca != null && okHV(ca * 96)) return { v: ca * 96, src: '≈ celdas × 96' };
+  return null;
+}
+function hvKw() { const pv = packV(), a = val('hvA') ?? val('packA'); return pv && a != null ? pv.v * a / 1000 : null; }
 function oddAux(w) {
   const kw = hvKw();
   if (kw == null || w == null || Math.abs(w) < 300) return null;
@@ -707,7 +741,9 @@ function paintHero() {
   $('hSocRaw').textContent = 'SOC real: ' + (raw == null ? '--' : fmt(raw, 2) + ' %') + ' [VERIFICAR]';
   const kw = hvKw();
   $('hPow').textContent = kw == null ? '--' : fmt(kw, 1) + ' kW';
-  $('hVA').textContent = v == null ? '--' : fmt(v, 0) + ' V · ' + (a == null ? '--' : fmt(a, 0) + ' A');
+  const pv = packV();
+  $('hVA').textContent = pv == null ? '--' : (pv.src ? '≈' : '') + fmt(pv.v, 0) + ' V · ' + (a == null ? '--' : fmt(a, 0) + ' A');
+  $('hVA').title = pv && pv.src ? 'Voltaje ' + pv.src + ' (el del motor no es válido ahora)' : '';
   $('hSpd').textContent = spd == null ? '--' : fmt(spd, 0) + ' km/h';
   $('hWh').textContent = kw != null && spd > 3 ? fmt(kw * 1000 / spd, 0) + ' Wh/km' : '--';
   const mn = val('cellMin'), mx = val('cellMax');
@@ -718,10 +754,22 @@ function paintHero() {
     $('hDelta').textContent = mn != null && mx != null ? '≈' + fmt((mx - mn) * 1000, 0) + ' mV' : '--';
     $('hDeltaS').textContent = mn != null && mx != null ? 'aproximado (PID rápido, pasos de ~20 mV)' : '';
   }
-  const sys12 = val('modVStd') ?? val('v12ecm');
+  const m1 = val('modVStd'), m2 = val('v12ecm'), sys12 = ok12(m1) ? m1 : ok12(m2) ? m2 : null, bad12 = sys12 == null && (m1 != null || m2 != null);
   $('h12').textContent = sys12 == null ? (v12 == null ? '--' : fmt(v12, 1) + ' V') : fmt(sys12, 1) + ' V';
-  $('h12S').textContent = sys12 == null ? (v12 == null ? '' : 'medido por el adaptador') : v12 == null ? 'reportado por el carro' : 'adaptador: ' + fmt(v12, 1) + ' V';
-  paintBar(kw);
+  $('h12S').textContent = sys12 != null ? (v12 == null ? 'reportado por el carro' : 'adaptador: ' + fmt(v12, 1) + ' V')
+    : v12 == null ? '' : bad12 ? 'medido por el adaptador (el carro reportó ' + fmt(m1 ?? m2, 1) + ' V, no válido)' : 'medido por el adaptador';
+  const ch = charging();
+  $('hChg').hidden = !ch;
+  if (ch) $('hChg').textContent = (ch.dc ? 'Cargando DC rápida' : 'Cargando AC nivel ' + fmt(ch.lvl, 0)) + (ch.inKw != null ? ' · ' + fmt(ch.inKw, 2) + ' kW entrando' : '');
+  $('hRing').classList.toggle('ch', !!ch);
+  if (ch) $('hRing').style.stroke = 'var(--chg)';
+  if (ch && ch.outKw != null) $('hPow').textContent = '−' + fmt(ch.outKw, 1) + ' kW (cargando)';
+  paintBar(ch ? null : kw, ch);
+  const ch2 = ch; // same detection for the Carga tab header
+  $('chgHead').className = 'chgHead' + (ch2 ? '' : ' off');
+  $('chgHeadT').textContent = ch2 ? (ch2.dc ? 'Cargando en DC rápida' : 'Cargando en AC nivel ' + fmt(ch2.lvl, 0)) : 'No está cargando';
+  $('chgHeadKw').textContent = ch2 && ch2.inKw != null ? fmt(ch2.inKw, 2) + ' kW entrando' : '--';
+  $('chgHeadS').textContent = ch2 && ch2.outKw != null ? fmt(ch2.outKw, 2) + ' kW llegan a la batería (salida del cargador)' : ch2 ? '' : 'Se detecta con el nivel de carga y la corriente AC o DC.';
   const cap = val('capAh') ?? val('capAhOld'), ref = parseFloat($('refAh').value);
   $('kwh1').textContent = cap == null ? '--' : fmt(cap * 0.32, 1);
   $('kwh2').textContent = cap == null ? '--' : fmt(cap * 0.35, 1);
@@ -734,12 +782,27 @@ function paintHero() {
   $('sohCap').textContent = 'capacidad leída: ' + (cap == null ? '--' : fmt(cap, 1) + ' Ah (PID ' + capSrc + ')') + (ref > 0 ? ' · referencia ' + fmt(ref, 1) + ' Ah' : '');
   const acv = val('acV'), aca = val('acA'), chv = val('chV'), dca = val('dcA');
   $('acKw').textContent = acv != null && aca != null ? fmt(acv * aca / 1000, 2) + ' kW' : '--';
+  const cha = val('chA'), outk = chv != null && cha != null ? chv * Math.abs(cha) / 1000 : null, ink = acv != null && aca != null ? acv * aca / 1000 : null;
+  $('outKw').textContent = outk == null ? '--' : fmt(outk, 2) + ' kW';
+  $('effLive').textContent = outk != null && ink > 0.3 ? fmt(Math.min(100, outk / ink * 100), 0) + ' %' : '--';
   $('dcKw').textContent = chv != null && dca != null ? fmt(chv * dca / 1000, 1) + ' kW' : '--';
 }
 // Power bar: square-root scale so city driving (5-20 kW) fills a good part of the bar; 60 kW = full.
 function barFrac(kw) { const x = Math.min(1, Math.sqrt(Math.abs(kw) / 60)); return kw < 0 ? -x : x; }
-function paintBar(kw) {
-  const bar = $('hBar'), f = kw == null ? 0 : barFrac(kw), on = kw != null && Math.abs(kw) >= 0.5, rg = on && kw < 0, use = on && kw > 0;
+function paintBar(kw, ch) {
+  const bar = $('hBar');
+  bar.classList.toggle('ch', !!ch);
+  if (ch) {
+    const k = ch.inKw ?? ch.outKw, f = k == null ? 0 : -barFrac(k);
+    bar.style.left = 50 + f * 50 + '%'; bar.style.width = Math.abs(f) * 50 + '%'; bar.style.opacity = 1;
+    bar.classList.remove('rg'); bar.classList.toggle('big', k >= 15);
+    $('flow').className = 'flow ch'; $('flRg').className = ''; $('flUse').className = '';
+    $('pwrNow').className = 'pwrNow ch';
+    $('pwrKw').textContent = k == null ? '--' : fmt(k, 1);
+    $('pwrLbl').textContent = 'kW · cargando';
+    return;
+  }
+  const f = kw == null ? 0 : barFrac(kw), on = kw != null && Math.abs(kw) >= 0.5, rg = on && kw < 0, use = on && kw > 0;
   bar.style.left = (f < 0 ? 50 + f * 50 : 50) + '%'; bar.style.width = Math.abs(f) * 50 + '%';
   bar.classList.toggle('rg', f < 0); bar.classList.toggle('big', kw != null && Math.abs(kw) >= 15);
   bar.style.opacity = kw == null ? 0 : 0.55 + 0.45 * Math.abs(f);
