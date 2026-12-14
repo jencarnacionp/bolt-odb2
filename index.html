@@ -56,6 +56,7 @@ header{padding:calc(14px + env(safe-area-inset-top)) 0 12px}
 @keyframes pulse{50%{opacity:.35}}
 .actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
 .actions .pri{grid-column:1/-1;min-height:52px;font-size:17px}
+.actions .sec{grid-column:1/-1;background:transparent;border-color:transparent;color:var(--mut);font-size:14px;min-height:36px;text-decoration:underline;text-underline-offset:3px}
 #status{margin:10px 0 0;color:var(--mut);font-size:14px;line-height:1.4}
 #status.err{color:var(--bad);background:var(--bads);padding:10px 12px;border-radius:12px}
 #diagWrap{margin-top:8px;font-size:14px;color:var(--mut)}#diagWrap summary{cursor:pointer;padding:6px 0}#diagWrap pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0}
@@ -161,6 +162,7 @@ footer b{color:var(--ink);font-weight:600}
     <button class="pri" id="bConnect">Conectar adaptador</button>
     <button id="bDemo">Probar en demo</button>
     <button id="bStop" disabled>Desconectar</button>
+    <button id="bAll" class="sec" title="Abre la lista sin filtro, por si tu adaptador no sale">Mostrar todos los dispositivos</button>
   </div>
   <p id="status">Abre esta página en Bluefy, enciende el carro y toca Conectar adaptador.</p>
   <details id="diagWrap"><summary>Diagnóstico del navegador</summary><pre id="diagBox" class="note"></pre><button id="bDiagCopy">Copiar diagnóstico</button></details>
@@ -647,6 +649,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 // Full 128-bit UUID strings: Bluefy rejects 16-bit numbers/aliases in requestDevice with a bare "2"
 // (see github.com/bektaron/interval-sayac PR 21 and msrk0320/SamsungGalaxyBuds2Pro PR 2).
 const SERVICES = ['0000fff0-0000-1000-8000-00805f9b34fb', '0000ffe0-0000-1000-8000-00805f9b34fb', '000018f0-0000-1000-8000-00805f9b34fb', 'e7810a71-73ae-499d-8c15-faa9aef0c3f2'];
+// Name prefixes of common BLE OBD2 adapters, so the picker only lists those (an OR filter, case-sensitive)
+const NAME_PREFIXES = ['VEEPEAK', 'Veepeak', 'veepeak', 'OBD', 'Obd', 'obd', 'OBDII', 'OBD2', 'vLinker', 'VLINKER', 'Vgate', 'VGATE', 'IOS-Vlink', 'iOS-Vlink', 'V-LINK', 'ELM327', 'ELM', 'KONNWEI', 'Carista', 'LELink', 'OBDLink', 'Viecar'];
+let pickAll = false, skipDirect = false;
 // Known adapter channel pairs (short UUIDs): notify (rx) / write (tx)
 const KNOWN_PAIRS = [{ rx: 'fff1', tx: 'fff2' }, { rx: 'ffe1', tx: 'ffe1' }, { rx: '2af0', tx: '2af1' }, { rx: 'bef8d6c9-9c21-4c9e-b632-bd58c1009f9f', tx: 'bef8d6c9-9c21-4c9e-b632-bd58c1009f9f' }];
 const short = u => { u = String(u).toLowerCase(); const m = u.match(/^0000([0-9a-f]{4})-0000-1000-8000-00805f9b34fb$/); return m ? m[1] : u; };
@@ -859,14 +864,32 @@ class BleTransport {
   constructor() { this.onData = () => {}; this.dec = new TextDecoder(); this.enc = new TextEncoder(); this.gattMap = []; this.probeLog = []; this.rxHex = []; this.started = new Set(); this.probing = null; this.probeBuf = ''; this.attempts = []; }
   async connect() {
     if (!navigator.bluetooth) { const e = new Error('Este navegador no tiene Web Bluetooth en esta página (navigator.bluetooth no existe). En el iPhone ábrela en Bluefy; si ya estás en Bluefy, el marco donde se muestra la página lo está bloqueando.'); e.name = 'NoBluetooth'; throw e; }
-    status('Pidiéndole a Bluefy la lista de adaptadores… (tienes 60 segundos para elegirlo)');
     try { navigator.bluetooth.setScreenDimEnabled && navigator.bluetooth.setScreenDimEnabled(false); } catch (e) {}
-    const tries = [
+    this.attempts = [];
+    let last = null; try { last = JSON.parse(localStorage.getItem('bolt.ble.dev') || 'null'); } catch (e) {}
+    this.caps = 'getDevices: ' + (typeof navigator.bluetooth.getDevices === 'function' ? 'existe' : 'no existe') + ' · watchAdvertisements: ' + (typeof (globalThis.BluetoothDevice && globalThis.BluetoothDevice.prototype.watchAdvertisements) === 'function' ? 'existe' : 'no existe');
+    // 1) reconnect to the adapter already allowed, without the picker, when the browser supports getDevices()
+    if (!pickAll && !skipDirect && last && typeof navigator.bluetooth.getDevices === 'function') {
+      this.triedDirect = true;
+      try {
+        status('Buscando tu último adaptador (' + (last.name || 'sin nombre') + ') sin abrir la lista…');
+        const devs = await withTimeout(navigator.bluetooth.getDevices(), 5000, 'getDevices no contestó');
+        const d = devs.find(x => x.id === last.id) || devs.find(x => last.name && x.name === last.name);
+        if (!d) this.attempts.push('reconexión directa: el navegador no devolvió el adaptador guardado (' + devs.length + ' permitidos)');
+        else {
+          await withTimeout(d.gatt.connect(), 10000, 'el adaptador no contestó en 10 s');
+          this.dev = d; this.attempts.push('reconexión directa a ' + (d.name || d.id) + ': OK');
+        }
+      } catch (e) { this.attempts.push('reconexión directa: ' + errText(e)); }
+    } else if (!pickAll && last) this.attempts.push('reconexión directa: este navegador no tiene getDevices()');
+    if (!this.dev) {
+    status('Pidiéndole a Bluefy la lista de adaptadores… (tienes 60 segundos para elegirlo)');
+    const filtered = { filters: NAME_PREFIXES.map(n => ({ namePrefix: n })).concat(SERVICES.map(s => ({ services: [s] }))), optionalServices: SERVICES };
+    const tries = (pickAll ? [] : [['solo adaptadores OBD (filtro por nombre y servicio)', filtered]]).concat([
       ['todos los equipos + servicios OBD', { acceptAllDevices: true, optionalServices: SERVICES }],
       ['filtro por servicio OBD', { filters: SERVICES.map(s => ({ services: [s] })), optionalServices: SERVICES }],
       ['todos los equipos, sin servicios', { acceptAllDevices: true }]
-    ];
-    this.attempts = [];
+    ]);
     for (const [label, opts] of tries) {
       try {
         this.dev = await withTimeout(navigator.bluetooth.requestDevice(opts), 60000, 'No se eligió un adaptador en 60 segundos (o Bluefy no mostró la lista)');
@@ -874,14 +897,21 @@ class BleTransport {
         break;
       } catch (e) {
         this.attempts.push(label + ': ' + errText(e));
+        if (this.triedDirect && e && (e.name === 'SecurityError' || e.name === 'NotAllowedError')) {
+          // the reconnect attempt took too long and the browser no longer counts the tap: the next tap goes straight to the list
+          skipDirect = true;
+          const x = new Error('No pude reconectar directo al adaptador y el navegador ya no dejó abrir la lista con ese toque. Toca Conectar adaptador otra vez y se abre la lista.'); x.name = 'RetryTap'; throw x;
+        }
         if (isCancel(e) || (e && e.name === 'TimeoutError')) throw e;
         if (label === tries[tries.length - 1][0]) { const x = new Error('Bluefy rechazó los 3 intentos de abrir la lista. ' + this.attempts.join(' | ')); x.name = e && e.name || 'Error'; x.code = e && e.message; throw x; }
         status('Bluefy rechazó un intento (' + errText(e) + '). Probando otra forma…');
       }
     }
+    }
+    try { localStorage.setItem('bolt.ble.dev', JSON.stringify({ id: this.dev.id, name: this.dev.name || '' })); } catch (e) {}
     this.dev.addEventListener('gattserverdisconnected', () => onDisconnected());
     status('Conectando con ' + (this.dev.name || 'el adaptador') + '…');
-    const srv = await this.dev.gatt.connect();
+    const srv = this.dev.gatt.connected ? this.dev.gatt : await this.dev.gatt.connect();
     let svcs = [];
     try { svcs = await srv.getPrimaryServices(); } catch (e) { this.gattMap.push('getPrimaryServices falló: ' + errText(e)); }
     // map every characteristic we can see, for the diagnostics
@@ -961,7 +991,7 @@ class BleTransport {
   }
   async write(s) { await this.rawWrite(this.tx, this.mode, s); }
   diagText() {
-    return ['Características: ' + (this.gattMap.join(' ; ') || '—'),
+    return ['Navegador: ' + (this.caps || '—'), 'Intentos de conexión: ' + (this.attempts.join(' | ') || '—'), 'Características: ' + (this.gattMap.join(' ; ') || '—'),
       'Canales probados: ' + (this.probeLog.join(' | ') || '—'),
       'Canal usado: ' + (this.rx ? short(this.rx.uuid) + ' / ' + short(this.tx.uuid) + ' (' + this.mode + ')' : 'ninguno'),
       'Últimos bytes recibidos (hex): ' + (this.rxHex.join(' ') || 'ninguno')].join('\n');
@@ -982,7 +1012,7 @@ async function start(useDemo) {
   elm = new B.Elm(transport, logCmd);
   try {
     let info = '';
-    if (!demo) { const c = await transport.connect(); info = (c.name || 'adaptador') + ' · canal ' + c.rx + '/' + c.tx; showDiag('Conexión:\n' + transport.diagText()); }
+    if (!demo) { const c = await transport.connect(); info = (c.name || 'adaptador') + ' · canal ' + c.rx + '/' + c.tx + (transport.attempts.some(a => /^reconexión directa .*OK$/.test(a)) ? ' · reconectado sin abrir la lista' : ''); showDiag('Conexión:\n' + transport.diagText()); }
     status('Inicializando el adaptador…');
     const r = await elm.init();
     if (my !== gen) return;
@@ -995,7 +1025,7 @@ async function start(useDemo) {
     connecting = false; running = false; setButtons();
     let m = e && e.message || String(e);
     const nm = e && e.name || 'Error';
-    if (nm === 'NotFoundError') m = 'No elegiste ningún adaptador (o no apareció). Revisa que el carro esté encendido y el Veepeak con luz.';
+    if (nm === 'NotFoundError') m = 'No elegiste ningún adaptador (o no apareció). Revisa que el carro esté encendido y el Veepeak con luz. Si tu adaptador no salió en la lista, toca Mostrar todos los dispositivos.';
     if (nm === 'SecurityError' || nm === 'NotAllowedError') m = 'El navegador bloqueó Bluetooth en esta página (' + m + ').' + (window.self !== window.top ? ' Estás dentro de un marco: usa la versión alojada por tu cuenta.' : '');
     if (/(^|\D)2(\D|$)/.test(String(e && e.code || '')) || /^\s*2\s*$/.test(e && e.message || '')) m = 'Bluefy rechazó la solicitud con el código 2, que según otros proyectos sale cuando los servicios Bluetooth van en formato corto. Esta versión ya los manda completos; si sigue saliendo, copia el diagnóstico. Detalle: ' + m;
     if (nm === 'NotAllowedError') m += ' Revisa en Ajustes del iPhone > Bluefy que Bluetooth esté permitido.';
@@ -1014,7 +1044,7 @@ function stop(quiet) {
 }
 function onDisconnected() { if (running) { running = false; setButtons(); status('El adaptador se desconectó. Toca Conectar adaptador para volver.', true); } }
 function setButtons() {
-  if (connecting) setPill('busy', 'Conectando…'); else if (running) setPill(demo ? 'demo' : 'live', demo ? 'Demo' : 'En vivo'); else if ($('pill').dataset.s !== 'err') setPill('off', 'Sin conectar'); $('bStop').disabled = !running && !connecting; $('bConnect').disabled = connecting || (running && !demo); $('bDemo').disabled = connecting; }
+  if (connecting) setPill('busy', 'Conectando…'); else if (running) setPill(demo ? 'demo' : 'live', demo ? 'Demo' : 'En vivo'); else if ($('pill').dataset.s !== 'err') setPill('off', 'Sin conectar'); $('bStop').disabled = !running && !connecting; $('bConnect').disabled = connecting || (running && !demo); $('bAll').disabled = connecting || (running && !demo); $('bDemo').disabled = connecting; }
 
 const last = {};
 async function loop() {
@@ -1050,7 +1080,9 @@ async function exclusive(fn) {
   paused++; try { return await fn(); } finally { paused--; }
 }
 
-$('bConnect').onclick = () => { status('Tocaste Conectar adaptador…'); start(false).catch(e => { status('Error inesperado [' + (e && e.name) + ']: ' + (e && e.message || e), true); showDiag('Error inesperado: ' + (e && e.message || e)); $('diagWrap').open = true; }); };
+function go(all) { pickAll = all; status(all ? 'Tocaste Mostrar todos los dispositivos…' : 'Tocaste Conectar adaptador…'); start(false).catch(e => { status('Error inesperado [' + (e && e.name) + ']: ' + (e && e.message || e), true); showDiag('Error inesperado: ' + (e && e.message || e)); $('diagWrap').open = true; }); }
+$('bConnect').onclick = () => go(false);
+$('bAll').onclick = () => go(true);
 $('bDemo').onclick = () => start(true);
 $('bStop').onclick = () => stop(false);
 
