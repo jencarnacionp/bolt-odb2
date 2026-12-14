@@ -75,12 +75,26 @@ header{padding:calc(14px + env(safe-area-inset-top)) 0 12px}
 .soc small{font-size:24px;font-weight:600;margin-left:2px;color:var(--mut)}
 .hk{font-size:13px;color:var(--mut);line-height:1.35}
 .socCard .hk{margin-top:4px}
-.flow{width:100%;margin-top:16px}
-.pbar{height:10px;border-radius:5px;background:var(--card2);position:relative;overflow:hidden}
-.pbar::after{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;width:2px;margin-left:-1px;background:var(--mut);opacity:.5}
-.pbar i{position:absolute;top:0;bottom:0;left:50%;background:var(--use);border-radius:5px;transition:left .4s ease-out,width .4s ease-out}
-.pbar i.rg{background:var(--regen)}
-.flowL{display:flex;justify-content:space-between;margin-top:6px;font-size:12px;color:var(--mut)}
+.flow{width:100%;margin-top:18px}
+.pwrNow{display:flex;align-items:baseline;justify-content:center;gap:8px;margin-bottom:8px;font-variant-numeric:tabular-nums}
+.pwrNow b{font-family:var(--num);font-size:34px;font-weight:750;letter-spacing:-.02em;line-height:1;color:var(--mut);transition:color .3s}
+.pwrNow span{font-size:14px;font-weight:650;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;transition:color .3s}
+.pwrNow.use b,.pwrNow.use span{color:var(--use)}.pwrNow.hot b,.pwrNow.hot span{color:var(--bad)}.pwrNow.rg b,.pwrNow.rg span{color:var(--regen)}
+.pbar{height:30px;border-radius:15px;background:var(--card2);position:relative;overflow:hidden;box-shadow:inset 0 1px 3px rgb(0 0 0/.18)}
+.pbar::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),light-dark(rgb(0 0 0/.07),rgb(255 255 255/.08)) calc(10% - 1px) 10%)}
+.pbar::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:3px;margin-left:-1.5px;background:var(--ink);opacity:.55}
+.pbar i{position:absolute;top:0;bottom:0;left:50%;background:linear-gradient(90deg,var(--use),var(--bad));transition:left .35s ease-out,width .35s ease-out,opacity .35s}
+.pbar i.rg{background:linear-gradient(270deg,var(--regen),light-dark(#0a6b3d,#9dffcb))}
+.pbar i.big{box-shadow:0 0 14px var(--use)}.pbar i.rg.big{box-shadow:0 0 14px var(--regen)}
+.flow.rg .pbar{outline:2px solid var(--regen);outline-offset:2px}.flow.use .pbar{outline:2px solid var(--use);outline-offset:2px}
+.flowL{display:flex;justify-content:space-between;margin-top:6px;font-size:13px;font-weight:600;color:var(--mut)}
+.flowL .on.rg{color:var(--regen)}.flowL .on.use{color:var(--use)}
+.flowS{position:relative;height:16px;font-size:11px;color:var(--mut);margin-top:2px;font-variant-numeric:tabular-nums}
+.flowS span{position:absolute;top:0;transform:translateX(-50%)}.flowS span:first-child{transform:none}.flowS span:last-child{transform:translateX(-100%)}
+[hidden]{display:none!important}
+.m.odd{border-color:var(--warn);background:var(--warns)}.m .chk{font-size:12px;color:var(--warn);margin-top:4px;line-height:1.3}
+.hstats .sub{display:block;font-size:12px;color:var(--mut);margin-top:2px;line-height:1.3}
+#noResp{margin-top:18px}#noResp summary{cursor:pointer;color:var(--mut);font-size:14px}
 .hstats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-content:start}
 .hstats>div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
 .hstats b{display:block;font-family:var(--num);font-size:24px;line-height:1.15;font-weight:650;letter-spacing:-.01em;font-variant-numeric:tabular-nums;margin-top:2px;overflow-wrap:anywhere}
@@ -154,9 +168,11 @@ footer b{color:var(--ink);font-weight:600}
         </div>
       </div>
       <div class="hk" id="hSocRaw">SOC real: --</div>
-      <div class="flow">
-        <div class="pbar" title="Potencia: derecha consumo, izquierda regeneración (signo por verificar)"><i id="hBar" style="width:0"></i></div>
-        <div class="flowL"><span>◀ Regeneración</span><span>Consumo ▶</span></div>
+      <div class="flow" id="flow">
+        <div class="pwrNow" id="pwrNow"><b id="pwrKw">--</b><span id="pwrLbl">kW</span></div>
+        <div class="pbar" title="Potencia HV: derecha consumo, izquierda regeneración (signo por verificar)"><i id="hBar" style="width:0"></i></div>
+        <div class="flowL"><span id="flRg">◀ Regeneración</span><span id="flUse">Consumo ▶</span></div>
+        <div class="flowS" aria-hidden="true"><span style="left:0">60</span><span style="left:21.1%">20</span><span style="left:35.6%">5</span><span style="left:50%">0 kW</span><span style="left:64.4%">5</span><span style="left:78.9%">20</span><span style="left:100%">60</span></div>
       </div>
     </div>
     <div class="hstats">
@@ -166,8 +182,8 @@ footer b{color:var(--ink);font-weight:600}
       <div><span class="hk">Velocidad</span><b id="hSpd">--</b></div>
       <div><span class="hk">Voltaje · corriente</span><b id="hVA">--</b></div>
       <div><span class="hk">Consumo instantáneo</span><b id="hWh">--</b></div>
-      <div><span class="hk">Delta de celdas</span><b id="hDelta">--</b></div>
-      <div><span class="hk">Batería 12V</span><b id="h12">--</b></div>
+      <div><span class="hk">Delta de celdas</span><b id="hDelta">--</b><span class="sub" id="hDeltaS"></span></div>
+      <div><span class="hk">Sistema 12V</span><b id="h12">--</b><span class="sub" id="h12S"></span></div>
     </div>
   </div>
 </div>
@@ -188,7 +204,13 @@ footer b{color:var(--ink);font-weight:600}
     <h2>Temperaturas</h2><div class="grid" data-g="tmp"></div>
     <h2>Manejo</h2><div class="grid" data-g="drv"></div>
     <h2>Accesorios y 12V</h2><div class="grid" data-g="aux"></div>
+    <p class="note">Calefacción (22 41B4), A/C (22 41B2) y calentador de batería (22 41B6): la lista comunitaria los da como vatios, pero en tu carro, estacionado, marcaron 1,899 W y 800 W mientras la potencia HV total era ~0.4 kW. Eso no cuadra, así que no los tomes como consumo real [VERIFICAR]: puede que sean otra cosa (por ejemplo, potencia pedida o disponible) o que la escala sea otra [INFERENCIA]. Cuando uno pasa de la potencia HV total, la tarjeta se marca en amarillo.</p>
+    <p class="note">Sistema 12V = voltaje que reporta el carro (22 0042 y SAE 01 42). Con el carro encendido el convertidor DC-DC carga la batería de 12V, así que ~13.5–14.5 V es lo esperado [INFERENCIA]. El "adaptador" (ATRV) lo mide el Veepeak por su propio cableado y suele leer más bajo [INFERENCIA].</p>
     <h2>Estándar SAE (Modo 01)</h2><div class="grid" data-g="std"></div>
+    <details id="noResp" hidden><summary id="noRespS">PIDs que tu carro no contesta</summary>
+      <ul class="note" id="noRespL"></ul>
+      <p class="note">Están en la lista comunitaria, pero tu carro contestó "sin datos" tres veces, así que los escondí del panel. Puede que tu versión de módulos no los tenga o que usen otra dirección [INFERENCIA]; no encontré otra fuente pública para confirmarlos [VERIFICAR]. Puedes reintentarlos en la pestaña PIDs y fuentes.</p>
+    </details>
     <h2>Diagnóstico (solo lectura)</h2>
     <div class="row"><button id="bDtc">Leer códigos (Modo 03)</button><button id="bVin">Leer VIN</button><button id="bSup">PIDs Modo 01 soportados</button></div>
     <pre id="diag">Aquí salen los resultados. Esta app no borra códigos.</pre>
@@ -200,6 +222,7 @@ footer b{color:var(--ink);font-weight:600}
     <h2>Las 96 celdas</h2>
     <div class="row"><button id="bCells">Escanear 96 celdas</button><span id="cellsInfo" class="note"></span></div>
     <p class="note">Cada celda se lee con un PID propio en el módulo 7E7 (celdas 1-31: 22 4181…419F; 32-96: 22 4200…4240) y fórmula (A×256+B)×5/65535 [VERIFICAR]. Toma unos segundos. Rojo = la más baja, verde = la más alta.</p>
+    <p class="note">El delta del panel usa este escaneo, que es el más preciso. La app lo repite sola cada 10 minutos cuando el carro está parado. Los PIDs rápidos de celda mínima/máxima (22 4329 y 432B) en tu carro solo dieron valores redondos de 20 en 20 mV (3.580, 3.600), por eso el delta salía 20 mV o 0 mV [INFERENCIA].</p>
     <div id="cells"></div>
   </section>
 
@@ -292,9 +315,9 @@ footer b{color:var(--ink);font-weight:600}
     P('socVar', 'Variación de SOC', 'bat', 0x7E4, 0x435F, 1, 1 / 2.55, { unit: '%', every: 30, dec: 1 }),
     P('minSocLim', 'Límite mínimo de SOC', 'bat', 0x7E4, 0x433F, 1, 1 / 2.55, { unit: '%', every: 60, dec: 1 }),
     // Celdas
-    P('cellMin', 'Celda mínima', 'cel', 0x7E4, 0x4329, 2, 1 / 1666.666, { unit: 'V', every: 5, dec: 3 }),
+    P('cellMin', 'Celda mínima (PID rápido)', 'cel', 0x7E4, 0x4329, 2, 1 / 1666.666, { unit: 'V', every: 5, dec: 3 }),
     P('cellMinN', 'Celda mínima #', 'cel', 0x7E4, 0x432A, 1, 1, { every: 5, dec: 0 }),
-    P('cellMax', 'Celda máxima', 'cel', 0x7E4, 0x432B, 2, 1 / 1666.666, { unit: 'V', every: 5, dec: 3 }),
+    P('cellMax', 'Celda máxima (PID rápido)', 'cel', 0x7E4, 0x432B, 2, 1 / 1666.666, { unit: 'V', every: 5, dec: 3 }),
     P('cellMaxN', 'Celda máxima #', 'cel', 0x7E4, 0x432C, 1, 1, { every: 5, dec: 0 }),
     P('cellAvg', 'Celda promedio', 'cel', 0x7E7, 0xC218, 2, 5 / 65535, { unit: 'V', every: 5, dec: 3 }),
     // Temperaturas
@@ -319,11 +342,11 @@ footer b{color:var(--ink);font-weight:600}
     P('gear', 'Posición de cambio (código)', 'drv', 0x7E1, 0x2889, 1, 1, { every: 5, dec: 0 }),
     P('pwrMode', 'Modo de encendido (BECM)', 'drv', 0x7E7, 0x8002, 1, 1, { every: 30, dec: 0 }),
     // Consumo de accesorios
-    P('wHeatCab', 'Calefacción cabina', 'aux', 0x7E4, 0x41B4, 2, 1, { signed: true, unit: 'W', every: 10, dec: 0 }),
-    P('wAC', 'Aire acondicionado', 'aux', 0x7E4, 0x41B2, 2, 1, { unit: 'W', every: 10, dec: 0 }),
-    P('wHeatBat', 'Calentador batería', 'aux', 0x7E4, 0x41B6, 2, 1, { unit: 'W', every: 10, dec: 0 }),
+    P('wHeatCab', 'Calefacción cabina (41B4)', 'aux', 0x7E4, 0x41B4, 2, 1, { signed: true, unit: 'W', every: 10, dec: 0 }),
+    P('wAC', 'Aire acondicionado (41B2)', 'aux', 0x7E4, 0x41B2, 2, 1, { unit: 'W', every: 10, dec: 0 }),
+    P('wHeatBat', 'Calentador batería (41B6)', 'aux', 0x7E4, 0x41B6, 2, 1, { unit: 'W', every: 10, dec: 0 }),
     P('w14', 'Potencia disponible 14V', 'aux', 0x7E4, 0x41B0, 2, 1 / 16, { unit: 'W', every: 30, dec: 0 }),
-    P('v12ecm', 'Voltaje módulo (12V)', 'aux', 0x7E0, 0x0042, 2, 0.001, { unit: 'V', every: 10, dec: 2 }),
+    P('v12ecm', 'Sistema 12V (módulo 7E0)', 'aux', 0x7E0, 0x0042, 2, 0.001, { unit: 'V', every: 10, dec: 2 }),
     // Carga
     P('chgLvl', 'Nivel de carga (0-3)', 'chg', 0x7E4, 0x4531, 1, 1, { every: 10, dec: 0 }),
     P('acV', 'AC entrada voltaje', 'chg', 0x7E4, 0x4368, 1, 2, { unit: 'V', every: 5, dec: 0 }),
@@ -340,7 +363,7 @@ footer b{color:var(--ink);font-weight:600}
     P('spdStd', 'Velocidad (SAE 01 0D)', 'std', 0x7E0, 0x0D, 1, 1, { mode: 0x01, unit: 'km/h', every: 10, dec: 0, src: 'SAE', st: 'S' }),
     P('ambStd', 'Ambiente (SAE 01 46)', 'std', 0x7E0, 0x46, 1, 1, { mode: 0x01, sub: 40, unit: '°C', every: 30, dec: 0, src: 'SAE', st: 'S' }),
     P('hybStd', 'Batería híbrida restante (SAE 01 5B)', 'std', 0x7E0, 0x5B, 1, 100 / 255, { mode: 0x01, unit: '%', every: 30, dec: 1, src: 'SAE', st: 'S' }),
-    P('modVStd', 'Voltaje módulo (SAE 01 42)', 'std', 0x7E0, 0x42, 2, 0.001, { mode: 0x01, unit: 'V', every: 30, dec: 2, src: 'SAE', st: 'S' }),
+    P('modVStd', 'Sistema 12V (SAE 01 42)', 'std', 0x7E0, 0x42, 2, 0.001, { mode: 0x01, unit: 'V', every: 30, dec: 2, src: 'SAE', st: 'S' }),
     P('dtcDist', 'Km desde borrado de códigos (SAE 01 31)', 'std', 0x7E0, 0x31, 2, 1, { mode: 0x01, unit: 'km', every: 60, dec: 0, src: 'SAE', st: 'S' })
   ];
 
@@ -606,7 +629,7 @@ footer b{color:var(--ink);font-weight:600}
 const B = window.BoltOBD, $ = id => document.getElementById(id);
 const ALL = B.PIDS, byK = Object.fromEntries(ALL.map(p => [p.k, p]));
 const st = {};               // k -> {v, ts, ok, fails, err, unsup}
-let elm = null, transport = null, running = false, paused = 0, demo = false, v12 = null, connecting = false, gen = 0;
+let elm = null, transport = null, running = false, paused = 0, demo = false, v12 = null, connecting = false, gen = 0, cellScan = null, scanning = false;
 let rows = [], recording = false, lastRow = 0;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 // Full 128-bit UUID strings: Bluefy rejects 16-bit numbers/aliases in requestDevice with a bare "2"
@@ -647,10 +670,33 @@ for (const g of document.querySelectorAll('[data-g]')) {
 function paint(k) {
   const el = $('v-' + k); if (!el) return;
   const s = st[k], p = byK[k];
-  if (s && s.unsup) { el.textContent = 'no responde'; el.className = 'v na'; el.title = s.err || ''; return; }
-  if (!s || !s.ok) { el.textContent = '--'; el.className = 'v na'; return; }
+  const card = el.closest('.m');
+  card.hidden = !!(s && s.unsup);
+  if (s && s.unsup) { el.textContent = 'no responde'; el.className = 'v na'; el.title = s.err || ''; paintNoResp(); return; }
+  if (!s || !s.ok) { el.textContent = '--'; el.className = 'v na'; flagOdd(card, null); return; }
   el.textContent = fmt(s.v, p.dec) + (p.unit ? ' ' + p.unit : '');
   el.className = 'v'; el.title = 'Bytes: ' + s.raw;
+  if (AUXW.includes(k)) flagOdd(card, oddAux(s.v));
+}
+const AUXW = ['wHeatCab', 'wAC', 'wHeatBat'];
+function hvKw() { const v = val('hvV'), a = val('hvA') ?? val('packA'); return v != null && a != null ? v * a / 1000 : null; }
+function oddAux(w) {
+  const kw = hvKw();
+  if (kw == null || w == null || Math.abs(w) < 300) return null;
+  return Math.abs(w) > Math.abs(kw) * 1000 + 300 ? 'No cuadra: es más que toda la potencia HV ahora (' + fmt(kw, 1) + ' kW). No lo tomes como consumo real [VERIFICAR].' : null;
+}
+function flagOdd(card, msg) {
+  card.classList.toggle('odd', !!msg);
+  let c = card.querySelector('.chk');
+  if (!msg) { if (c) c.remove(); return; }
+  if (!c) { c = document.createElement('div'); c.className = 'chk'; card.appendChild(c); }
+  c.textContent = msg;
+}
+function paintNoResp() {
+  const list = ALL.filter(p => !p.off && st[p.k] && st[p.k].unsup);
+  $('noResp').hidden = !list.length;
+  $('noRespS').textContent = 'PIDs que tu carro no contesta (' + list.length + ')';
+  $('noRespL').innerHTML = list.map(p => `<li>${esc(p.name)}: módulo ${B.hex(p.h, 3)}, ${B.hex(p.mode, 2)} ${B.hex(p.pid, p.mode === 1 ? 2 : 4)}</li>`).join('');
 }
 function paintHero() {
   const soc = val('soc'), raw = val('socRaw'), v = val('hvV'), a = val('hvA') ?? val('packA'), spd = val('speed') ?? val('spdStd');
@@ -659,16 +705,23 @@ function paintHero() {
   $('hRing').style.strokeDashoffset = C * (1 - socF);
   $('hRing').style.stroke = soc == null ? '' : soc < 15 ? 'var(--bad)' : soc < 30 ? 'var(--use)' : '';
   $('hSocRaw').textContent = 'SOC real: ' + (raw == null ? '--' : fmt(raw, 2) + ' %') + ' [VERIFICAR]';
-  const kw = v != null && a != null ? v * a / 1000 : null;
+  const kw = hvKw();
   $('hPow').textContent = kw == null ? '--' : fmt(kw, 1) + ' kW';
   $('hVA').textContent = v == null ? '--' : fmt(v, 0) + ' V · ' + (a == null ? '--' : fmt(a, 0) + ' A');
   $('hSpd').textContent = spd == null ? '--' : fmt(spd, 0) + ' km/h';
   $('hWh').textContent = kw != null && spd > 3 ? fmt(kw * 1000 / spd, 0) + ' Wh/km' : '--';
   const mn = val('cellMin'), mx = val('cellMax');
-  $('hDelta').textContent = mn != null && mx != null ? fmt((mx - mn) * 1000, 0) + ' mV' : '--';
-  $('h12').textContent = v12 == null ? '--' : fmt(v12, 1) + ' V';
-  const bar = $('hBar'), f = kw == null ? 0 : Math.max(-1, Math.min(1, kw / 150));
-  bar.style.left = (f < 0 ? 50 + f * 50 : 50) + '%'; bar.style.width = Math.abs(f) * 50 + '%'; bar.classList.toggle('rg', f < 0);
+  if (cellScan && Date.now() - cellScan.ts < 30 * 60000) {
+    $('hDelta').textContent = fmt((cellScan.mx - cellScan.mn) * 1000, 0) + ' mV';
+    $('hDeltaS').textContent = 'escaneo de 96 celdas, hace ' + Math.round((Date.now() - cellScan.ts) / 60000) + ' min';
+  } else {
+    $('hDelta').textContent = mn != null && mx != null ? '≈' + fmt((mx - mn) * 1000, 0) + ' mV' : '--';
+    $('hDeltaS').textContent = mn != null && mx != null ? 'aproximado (PID rápido, pasos de ~20 mV)' : '';
+  }
+  const sys12 = val('modVStd') ?? val('v12ecm');
+  $('h12').textContent = sys12 == null ? (v12 == null ? '--' : fmt(v12, 1) + ' V') : fmt(sys12, 1) + ' V';
+  $('h12S').textContent = sys12 == null ? (v12 == null ? '' : 'medido por el adaptador') : v12 == null ? 'reportado por el carro' : 'adaptador: ' + fmt(v12, 1) + ' V';
+  paintBar(kw);
   const cap = val('capAh') ?? val('capAhOld'), ref = parseFloat($('refAh').value);
   $('kwh1').textContent = cap == null ? '--' : fmt(cap * 0.32, 1);
   $('kwh2').textContent = cap == null ? '--' : fmt(cap * 0.35, 1);
@@ -683,6 +736,27 @@ function paintHero() {
   $('acKw').textContent = acv != null && aca != null ? fmt(acv * aca / 1000, 2) + ' kW' : '--';
   $('dcKw').textContent = chv != null && dca != null ? fmt(chv * dca / 1000, 1) + ' kW' : '--';
 }
+// Power bar: square-root scale so city driving (5-20 kW) fills a good part of the bar; 60 kW = full.
+function barFrac(kw) { const x = Math.min(1, Math.sqrt(Math.abs(kw) / 60)); return kw < 0 ? -x : x; }
+function paintBar(kw) {
+  const bar = $('hBar'), f = kw == null ? 0 : barFrac(kw), on = kw != null && Math.abs(kw) >= 0.5, rg = on && kw < 0, use = on && kw > 0;
+  bar.style.left = (f < 0 ? 50 + f * 50 : 50) + '%'; bar.style.width = Math.abs(f) * 50 + '%';
+  bar.classList.toggle('rg', f < 0); bar.classList.toggle('big', kw != null && Math.abs(kw) >= 15);
+  bar.style.opacity = kw == null ? 0 : 0.55 + 0.45 * Math.abs(f);
+  $('flow').className = 'flow' + (rg ? ' rg' : use ? ' use' : '');
+  $('flRg').className = rg ? 'on rg' : ''; $('flUse').className = use ? 'on use' : '';
+  $('pwrNow').className = 'pwrNow' + (rg ? ' rg' : use ? (kw >= 40 ? ' hot' : ' use') : '');
+  $('pwrKw').textContent = kw == null ? '--' : (kw > 0 ? '+' : '') + fmt(kw, 1);
+  $('pwrLbl').textContent = kw == null ? 'kW' : rg ? 'kW · regenerando' : use ? 'kW · consumiendo' : 'kW · en reposo';
+}
+// rescan the 96 cells about every 10 min while parked, so the hero delta stays exact
+setInterval(() => {
+  const spd = val('speed') ?? val('spdStd');
+  if (!running || demo || scanning || paused || !elm) return;
+  if (spd == null || spd > 2) return;
+  if (cellScan && Date.now() - cellScan.ts < 10 * 60000) return;
+  scanCells(true);
+}, 30000);
 $('refSel').innerHTML = B.NOMINALS.map(n => `<option value="${n.id}">${esc(n.label)}</option>`).join('');
 function setRef(id, ah) {
   const n = B.NOMINALS.find(x => x.id === id) || B.NOMINALS[0];
@@ -933,11 +1007,13 @@ $('bSup').onclick = () => exclusive(async () => {
 });
 
 // ---------- cells ----------
-$('bCells').onclick = () => exclusive(async () => {
+$('bCells').onclick = () => scanCells(false);
+function scanCells(auto) { if (scanning) return; scanning = true; return exclusive(async () => {
   const out = [];
   $('bCells').disabled = true;
   for (let i = 0; i < B.CELLS.length; i++) {
-    $('cellsInfo').textContent = 'Leyendo celda ' + (i + 1) + ' de 96…';
+    if (!running) break;
+    $('cellsInfo').textContent = (auto ? 'Escaneo automático: ' : 'Leyendo ') + 'celda ' + (i + 1) + ' de 96…';
     try { out.push((await elm.read(B.CELLS[i])).value); } catch (e) { out.push(null); }
   }
   $('bCells').disabled = false;
@@ -946,7 +1022,8 @@ $('bCells').onclick = () => exclusive(async () => {
   const mn = Math.min(...ok), mx = Math.max(...ok), avg = ok.reduce((a, b) => a + b, 0) / ok.length;
   $('cellsInfo').textContent = `${ok.length}/96 celdas. Mín ${fmt(mn, 3)} V · Máx ${fmt(mx, 3)} V · Prom ${fmt(avg, 3)} V · Delta ${fmt((mx - mn) * 1000, 0)} mV`;
   $('cells').innerHTML = out.map((v, i) => `<div class="${v === mn ? 'lo' : v === mx ? 'hi' : ''}">#${i + 1}<br>${v == null ? '—' : fmt(v, 3)}</div>`).join('');
-});
+  if (ok.length >= 90) { cellScan = { mn, mx, avg, ts: Date.now() }; paintHero(); }
+}).finally(() => { scanning = false; $('bCells').disabled = false; }); }
 
 // ---------- console ----------
 const PRESETS = [['ATRV', ''], ['ATI', ''], ['0100', '7E0'], ['03', '7DF'], ['0902', '7E0'], ['228334', '7E4'], ['2245F9', '7E4'], ['224329', '7E4']];
@@ -1019,7 +1096,7 @@ function renderPids() {
   $('pTbl').innerHTML = '<thead><tr><th>Dato</th><th>Módulo</th><th>Pedido</th><th>Fórmula</th><th>Marca</th><th>En tu carro</th></tr></thead><tbody>' +
     list.map(p => `<tr><td>${esc(p.name)}${p.off ? ' (respaldo)' : ''}</td><td>${B.hex(p.h, 3)}</td><td>${B.hex(p.mode, 2)} ${p.k === 'cells' ? '4181…419F, 4200…4240' : B.hex(p.pid, p.mode === 1 ? 2 : 4)}</td><td>${esc(form(p))} ${esc(p.unit || '')}</td><td>${TAGS[p.st]}<br><span class="note">${esc(B.SRC[p.src])}</span></td><td>${esc(state(p))}</td></tr>`).join('') + '</tbody>';
 }
-$('bRetry').onclick = () => { for (const k in st) { st[k].unsup = false; st[k].fails = 0; } for (const k in last) last[k] = 0; renderPids(); ALL.forEach(p => paint(p.k)); };
+$('bRetry').onclick = () => { for (const k in st) { st[k].unsup = false; st[k].fails = 0; } for (const k in last) last[k] = 0; renderPids(); ALL.forEach(p => paint(p.k)); paintNoResp(); };
 $('srcList').innerHTML = [
   ['Lista comunitaria de PIDs del Bolt EV (Sean Graham, CC BY-NC-SA 2.5 CA), copia actualizada en GitHub mr23/ChevyBoltPIDs (oct-2023)', 'https://github.com/mr23/ChevyBoltPIDs'],
   ['Página de la lista en allev.info', 'https://allev.info/boltpids/'],
