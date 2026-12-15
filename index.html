@@ -129,6 +129,11 @@ nav button[aria-selected=true]{background:var(--ink);color:var(--bg)}
 .sohBox .v{font-size:32px!important;color:var(--acc)}
 .tag{display:inline-block;font-size:10px;font-weight:600;border-radius:5px;padding:0 5px;margin-left:3px;vertical-align:1px;border:1px solid currentColor;letter-spacing:.02em;white-space:nowrap}
 .tC{color:var(--acc)}.tV{color:var(--warn)}.tS{color:var(--mut)}
+.tOk{color:var(--acci);background:var(--acc);border-color:var(--acc)}.tBad{color:var(--bad)}
+.valBox{padding:16px;display:grid;gap:10px}.valBox label{font-size:13px;color:var(--mut)}
+.valNow{font-family:var(--num);font-size:24px;font-weight:650;font-variant-numeric:tabular-nums}
+.vRes.ok{color:var(--acc);font-weight:600}.vRes.no{color:var(--bad);font-weight:600}.vRes.other{color:var(--mut)}
+.vDel{min-height:34px;padding:0 10px;font-size:14px}
 .note{font-size:14px;color:var(--mut);max-width:70ch}
 section{display:none;padding-bottom:30px}section.on{display:block}
 #cells{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:5px;margin-top:12px}
@@ -266,9 +271,36 @@ footer b{color:var(--ink);font-weight:600}
     <div class="scroll"><table id="lTbl"></table></div>
   </section>
 
+  <section id="t-validar">
+    <h2>Validar valores</h2>
+    <p class="note">Para quitarle el VERIFICAR a un dato: escoge el dato, mira tu referencia (tablero, multímetro, pantalla de la estación o una prueba física) en el mismo momento, anota lo que dice y toca Guardar. La app guarda tu número al lado de su lectura, los bytes crudos y la hora. Con 2 comparaciones que cuadren, el dato sale como <span class="tag tOk">comprobado en tu carro</span>. Car Scanner, Torque y otras apps no cuentan, porque usan la misma lista comunitaria.</p>
+    <div class="m valBox">
+      <label for="vSel">Dato</label>
+      <select id="vSel"></select>
+      <div><span class="n">La app lee ahora: </span><span class="valNow" id="vNow">--</span><div class="note" id="vRaw"></div></div>
+      <p class="note" id="vHow"></p>
+      <label for="vSrc">Tu referencia</label>
+      <select id="vSrc"></select>
+      <label for="vRef">Lo que dice tu referencia</label>
+      <div class="row"><input id="vRef" type="text" inputmode="decimal" autocomplete="off" placeholder="p. ej. 13.8" style="flex:1 1 140px"><button id="vNeg" type="button" title="Cambiar signo">±</button><span class="note" id="vTol"></span></div>
+      <label for="vRes">Resultado</label>
+      <select id="vRes"><option value="auto">Que la app compare con mi número</option><option value="ok">Cuadró (prueba física)</option><option value="no">No cuadró</option></select>
+      <input id="vNote" type="text" autocomplete="off" placeholder="Nota (opcional), p. ej. A/C al máximo, carro en Park">
+      <div class="row"><button id="vSave" class="pri">Guardar comparación</button></div>
+      <p class="note" id="vMsg" role="status"></p>
+    </div>
+    <p class="note">Si tu tablero muestra °F o millas, conviértelo a °C o km antes de anotarlo. Nunca anotes manejando: que lo haga un acompañante o hazlo con el carro parado.</p>
+    <h2>Resumen</h2>
+    <p class="note" id="vCount"></p>
+    <div class="scroll"><table class="stack" id="vSum"></table></div>
+    <h2>Comparaciones guardadas</h2>
+    <div class="row"><button id="vCsv">Descargar CSV</button><button id="vCopy">Copiar CSV</button><button id="vClear">Borrar todas</button></div>
+    <div class="scroll"><table class="stack" id="vTbl"></table></div>
+  </section>
+
   <section id="t-pids">
     <h2>PIDs y fuentes</h2>
-    <p class="note">Marcas: <span class="tag tC">comunidad ✓</span> confirmado por otros dueños contra el tablero, <span class="tag tV">VERIFICAR</span> fuente comunitaria sin confirmar en tu carro, <span class="tag tS">SAE</span> fórmula estándar (que el Bolt la soporte está por verificar). "Responde" solo dice que el módulo contestó, no que la escala sea correcta.</p>
+    <p class="note">Marcas: <span class="tag tC">comunidad ✓</span> confirmado por otros dueños contra el tablero, <span class="tag tV">VERIFICAR</span> fuente comunitaria sin confirmar en tu carro, <span class="tag tS">SAE</span> fórmula estándar (que el Bolt la soporte está por verificar), <span class="tag tOk">comprobado en tu carro</span> 2 o más comparaciones tuyas cuadraron (pestaña Validar), <span class="tag tBad">no cuadró</span> una comparación tuya no cuadró. "Responde" solo dice que el módulo contestó, no que la escala sea correcta.</p>
     <div class="row"><button id="bRetry">Reintentar PIDs que no respondieron</button></div>
     <div class="scroll"><table class="stack" id="pTbl"></table></div>
     <h2>Fuentes</h2>
@@ -666,14 +698,87 @@ const val = k => st[k] && st[k].ok ? st[k].v : null;
 function status(msg, err) { const s = $('status'); s.textContent = msg; s.className = err ? 'err' : ''; if (err) setPill('err', 'Error'); }
 function setPill(s, t) { $('pill').dataset.s = s; $('pillT').textContent = t; }
 
+// ---------- validation (his reference vs the app's reading) ----------
+// Only his own references count toward "comprobado": dashboard, meter, charger screen, physical test.
+// Other OBD apps don't count (same community PID list), nor demo readings.
+const VSRC = [['tablero', 'Tablero del carro', 1], ['multimetro', 'Multímetro o termómetro', 1], ['estacion', 'Pantalla o app de la estación de carga', 1], ['prueba', 'Prueba física', 1], ['appdato', 'Otro dato de esta app (no cuenta)', 0], ['otraapp', 'Car Scanner u otra app OBD (no cuenta)', 0], ['otro', 'Otra fuente (no cuenta)', 0]];
+const VCOUNTS = Object.fromEntries(VSRC.map(([id, , c]) => [id, !!c])), VSRCN = Object.fromEntries(VSRC.map(([id, n]) => [id, n.replace(/ \(no cuenta\)$/, '')]));
+const VHOW = {
+  soc: 'Compara con el % de batería del tablero.', hybStd: 'Compara con el % de batería del tablero.',
+  socRaw: 'No sale en el tablero. Sin otra fuente, se queda en VERIFICAR.',
+  hvV: 'Mientras carga, compáralo con "Cargador salida HV voltaje", o con celdas promedio × 96 (eso es otro dato de la app y no cuenta). En un cargador DC rápido, la pantalla muestra el voltaje: esa sí cuenta.',
+  hvA: 'Prueba física con un acompañante: parado y con el A/C apagado debe estar cerca de 0; acelerando debe dar positivo y regenerando negativo (así salió al cargar el 14 dic) [INFERENCIA]. Marca Cuadró o No cuadró.',
+  packA: 'Prueba física con un acompañante: parado y con el A/C apagado debe estar cerca de 0; acelerando debe dar positivo y regenerando negativo [INFERENCIA]. Marca Cuadró o No cuadró.',
+  capAh: 'No sale en el tablero. Un taller con el software de GM puede leerlo; anota ese número como Otra fuente si no es tuyo, o como Tablero si lo ves en pantalla.',
+  speed: 'Compara con el velocímetro a velocidad constante. Que lo anote un acompañante.', spdStd: 'Compara con el velocímetro a velocidad constante. Que lo anote un acompañante.',
+  odo: 'Compara con el odómetro del tablero.', dtcDist: 'No sale en el tablero. Sin otra fuente, se queda en VERIFICAR.',
+  tAmb: 'Compara con la temperatura exterior del tablero.', ambStd: 'Compara con la temperatura exterior del tablero.',
+  accel: 'Prueba física en Park: pedal suelto cerca de 0 %, a fondo cerca de 100 %. Marca Cuadró o No cuadró.',
+  rpm: 'Prueba física: en Park debe dar 0, y en marcha subir junto con la velocidad. Marca Cuadró o No cuadró.',
+  gear: 'Prueba física: anota en la nota el código en P, R, N y D. Si cada posición da un código distinto y fijo, marca Cuadró.',
+  pwrMode: 'Prueba física: anota en la nota el valor apagado, en accesorio y encendido. Si cambia en cada estado, marca Cuadró.',
+  wHeatCab: 'Prueba física parado: anota el valor con la calefacción apagada y luego al máximo. Si no cambia, no mide eso: marca No cuadró.',
+  wAC: 'Prueba física parado: anota el valor con el A/C apagado y luego al máximo. Si no cambia, no mide eso: marca No cuadró.',
+  wHeatBat: 'Solo trabaja con frío o cargando en frío; en RD casi nunca se enciende. Sin prueba, se queda en VERIFICAR.',
+  v12ecm: 'Multímetro en los bornes de la batería de 12V con el carro encendido.', modVStd: 'Multímetro en los bornes de la batería de 12V con el carro encendido.',
+  chgLvl: 'Prueba física: 0 sin cargar y 2 en un cargador de pared (L2). Marca Cuadró o No cuadró.',
+  acV: 'Compara con el voltaje que muestra la estación o su app mientras carga.', acA: 'Compara con los amperes que muestra la estación o su app mientras carga.',
+  chV: 'Mientras carga, compáralo con Voltaje HV o con celdas promedio × 96 (otro dato de la app, no cuenta), o con la pantalla de un cargador DC.',
+  chA: 'Mientras carga: kW que muestra la estación × 1000 ÷ voltaje del cargador, menos ~6 % de pérdidas [INFERENCIA]. Anótalo como Estación.',
+  dcA: 'Solo se comprueba en un cargador DC rápido: compara con los amperes de su pantalla.', dcT: 'Solo se comprueba en un cargador DC rápido. Sin referencia de temperatura, se queda en VERIFICAR.',
+  lastChg: 'Compara con los kWh de la última carga en la app o pantalla de la estación. La estación incluye pérdidas, así que puede salir hasta ~10 % más.',
+  chEff: 'Es un valor que guarda el cargador de una prueba suya; no hay referencia en el tablero.',
+  door: 'Prueba física: 1 con la tapa abierta y 0 cerrada. Marca Cuadró o No cuadró.',
+  cellMin: 'Compara con la celda más baja del escaneo de 96 celdas (otro dato de la app, no cuenta).', cellMax: 'Compara con la celda más alta del escaneo de 96 celdas (otro dato de la app, no cuenta).',
+  cellAvg: 'Mientras carga, × 96 debe dar cerca del voltaje del cargador (otro dato de la app, no cuenta).'
+};
+function vHow(p) {
+  if (VHOW[p.k]) return VHOW[p.k];
+  if (p.unit === '°C') return 'No sale en el tablero. Prueba física: después de toda la noche parado, debe estar cerca de la temperatura exterior [INFERENCIA]; puedes medir con un termómetro cerca del componente si llegas a él.';
+  return 'No sale en el tablero y no encontré una prueba sencilla. Si un taller o el manual te da el valor, anótalo.';
+}
+function vTol(p, ref) {
+  const a = Math.abs(ref || 0);
+  switch (p.unit) {
+    case 'V': return p.dec >= 3 ? 0.01 : Math.max(p.dec >= 2 ? 0.15 : 1, 0.02 * a);
+    case 'A': return Math.max(1, 0.05 * a);
+    case '°C': return 2;
+    case '%': return 1.5;
+    case 'km/h': return Math.max(2, 0.03 * a);
+    case 'km': return Math.max(2, 0.0005 * a);
+    case 'Ah': return Math.max(2, 0.02 * a);
+    case 'kWh': return Math.max(0.3, 0.1 * a);
+    case 'W': return Math.max(150, 0.1 * a);
+    case 'rpm': return Math.max(50, 0.05 * a);
+    case 'mΩ': return Math.max(5, 0.1 * a);
+    default: return 0.5;
+  }
+}
+const VLIST = ALL.filter(p => !p.off);
+let vals = [];
+try { vals = JSON.parse(localStorage.getItem('bolt.validations') || '[]'); if (!Array.isArray(vals)) vals = []; } catch (e) { vals = []; }
+function vStats(k) {
+  let m = 0, x = 0, o = 0;
+  for (const r of vals) if (r.k === k) { if (r.datos !== 'carro' || !VCOUNTS[r.src]) o++; else if (r.res === 'ok') m++; else x++; }
+  return { m, x, o };
+}
+function tagFor(p) {
+  const s = vStats(p.k);
+  if (s.m >= 2 && !s.x) return '<span class="tag tOk">comprobado en tu carro (' + s.m + ')</span>';
+  if (s.m >= 2 && s.x) return '<span class="tag tV">mixto: ' + s.m + ' ✓, ' + s.x + ' ✗</span>';
+  if (s.x) return '<span class="tag tBad">no cuadró (' + s.x + ')</span>';
+  return TAGS[p.st] + (s.m === 1 ? ' <span class="tag tS">1 de 2 ✓</span>' : '');
+}
+
 // ---------- tabs ----------
-const TABS = [['panel', 'Panel'], ['celdas', 'Celdas'], ['carga', 'Carga'], ['consola', 'Consola'], ['registro', 'Registro'], ['pids', 'PIDs y fuentes']];
+const TABS = [['panel', 'Panel'], ['celdas', 'Celdas'], ['carga', 'Carga'], ['consola', 'Consola'], ['registro', 'Registro'], ['validar', 'Validar'], ['pids', 'PIDs y fuentes']];
 $('tabs').innerHTML = TABS.map(([id, n]) => `<button role="tab" id="tb-${id}" aria-selected="false">${n}</button>`).join('');
 function show(id) {
   if (!TABS.some(t => t[0] === id)) id = 'panel';
   for (const [t] of TABS) { $('t-' + t).classList.toggle('on', t === id); $('tb-' + t).setAttribute('aria-selected', t === id); }
   if (id === 'pids') renderPids();
   if (id === 'registro') renderLog();
+  if (id === 'validar') renderVal();
 }
 for (const [t] of TABS) $('tb-' + t).onclick = () => { history.replaceState(null, '', '#' + t); show(t); };
 addEventListener('hashchange', () => show(location.hash.slice(1)));
@@ -682,7 +787,7 @@ show(location.hash.slice(1));
 // ---------- metric cards ----------
 for (const g of document.querySelectorAll('[data-g]')) {
   g.innerHTML = ALL.filter(p => p.grp === g.dataset.g && !p.off).map(p =>
-    `<div class="m"><div class="n">${esc(p.name)} ${TAGS[p.st]}</div><div class="v na" id="v-${p.k}">--</div></div>`).join('');
+    `<div class="m"><div class="n">${esc(p.name)} <span id="tg-${p.k}">${tagFor(p)}</span></div><div class="v na" id="v-${p.k}">--</div></div>`).join('');
 }
 function paint(k) {
   const el = $('v-' + k); if (!el) return;
@@ -693,6 +798,7 @@ function paint(k) {
   if (!s || !s.ok) { el.textContent = '--'; el.className = 'v na'; flagOdd(card, null); return; }
   el.textContent = fmt(s.v, p.dec) + (p.unit ? ' ' + p.unit : '');
   el.className = 'v'; el.title = 'Bytes: ' + s.raw;
+  if (k === $('vSel').value) paintValNow();
   if (AUXW.includes(k)) flagOdd(card, oddAux(s.v));
   else if (RANGE[k]) flagOdd(card, RANGE[k][0](s.v) ? null : RANGE[k][1]);
 }
@@ -1183,13 +1289,95 @@ $('lCsv').onclick = async () => {
 };
 renderLog();
 
+// ---------- validation UI ----------
+function vSaveStore() { try { localStorage.setItem('bolt.validations', JSON.stringify(vals)); } catch (e) { $('vMsg').textContent = 'No se pudo guardar en este navegador: ' + e.message + '. Exporta el CSV.'; } }
+function vSelP() { return byK[$('vSel').value]; }
+function paintTags() { for (const p of VLIST) { const t = $('tg-' + p.k); if (t) t.innerHTML = tagFor(p); } }
+function paintValNow() {
+  const p = vSelP(); if (!p) return;
+  const s = st[p.k];
+  if (s && s.unsup) { $('vNow').textContent = 'no responde'; $('vRaw').textContent = 'Tu carro no contesta este PID, así que no se puede comparar.'; return; }
+  if (!s || !s.ok) { $('vNow').textContent = '--'; $('vRaw').textContent = running ? 'Esperando lectura…' : 'Conecta el adaptador para leer este dato.'; return; }
+  const age = Math.round((Date.now() - s.ts) / 1000);
+  $('vNow').textContent = fmt(s.v, p.dec) + (p.unit ? ' ' + p.unit : '');
+  $('vRaw').textContent = 'Bytes crudos: ' + s.raw + ' · módulo ' + B.hex(p.h, 3) + ', ' + B.hex(p.mode, 2) + ' ' + B.hex(p.pid, p.mode === 1 ? 2 : 4) + ' · hace ' + age + ' s' + (demo ? ' · DEMO, no cuenta' : '');
+}
+function paintValForm() {
+  const p = vSelP(); if (!p) return;
+  $('vHow').textContent = 'Cómo comprobarlo: ' + vHow(p);
+  const ref = parseFloat(String($('vRef').value).replace(',', '.'));
+  $('vTol').textContent = 'margen ±' + fmt(vTol(p, isFinite(ref) ? ref : val(p.k)), p.unit === 'V' && p.dec >= 3 ? 3 : p.dec >= 2 ? 2 : p.unit === 'V' || p.unit === 'A' ? 1 : 0) + (p.unit ? ' ' + p.unit : '');
+  paintValNow();
+}
+function renderVal() {
+  if (!$('vSel').options.length) {
+    const groups = { bat: 'Batería', cel: 'Celdas', tmp: 'Temperaturas', mod: 'Temperatura por módulo', drv: 'Manejo', aux: 'Accesorios y 12V', chg: 'Carga', std: 'Estándar SAE' };
+    $('vSel').innerHTML = Object.entries(groups).map(([g, n]) => '<optgroup label="' + esc(n) + '">' + VLIST.filter(p => p.grp === g).map(p => `<option value="${p.k}">${esc(p.name)}${p.st === 'V' ? '' : p.st === 'C' ? ' (comunidad ✓)' : ' (SAE)'}</option>`).join('') + '</optgroup>').join('');
+    $('vSrc').innerHTML = VSRC.map(([id, n]) => `<option value="${id}">${esc(n)}</option>`).join('');
+  }
+  paintValForm();
+  const ver = VLIST.filter(p => p.st === 'V'), done = ver.filter(p => { const s = vStats(p.k); return s.m >= 2 && !s.x; }).length;
+  $('vCount').textContent = done + ' de ' + ver.length + ' datos con VERIFICAR ya están comprobados en tu carro. ' + vals.length + ' comparaciones guardadas.';
+  const keys = VLIST.filter(p => vals.some(r => r.k === p.k));
+  $('vSum').innerHTML = keys.length ? '<thead><tr><th>Dato</th><th>Cuadró</th><th>No cuadró</th><th>No cuentan</th><th>Estado</th></tr></thead><tbody>' +
+    keys.map(p => { const s = vStats(p.k); return `<tr><td>${esc(p.name)}</td><td>${s.m}</td><td>${s.x}</td><td>${s.o}</td><td>${tagFor(p)}</td></tr>`; }).join('') + '</tbody>' : '<tbody><tr><td>Todavía no hay comparaciones.</td></tr></tbody>';
+  $('vTbl').innerHTML = vals.length ? '<thead><tr><th>Hora</th><th>Dato</th><th>App</th><th>Referencia</th><th>Fuente</th><th>Resultado</th><th>Nota</th><th></th></tr></thead><tbody>' +
+    vals.map((r, i) => [r, i]).reverse().map(([r, i]) => {
+      const cls = r.datos !== 'carro' || !VCOUNTS[r.src] ? 'other' : r.res;
+      const rt = r.datos !== 'carro' ? 'DEMO, no cuenta' : !VCOUNTS[r.src] ? (r.res === 'ok' ? 'cuadró' : 'no cuadró') + ', no cuenta' : r.res === 'ok' ? '✓ cuadró' : '✗ no cuadró';
+      return `<tr><td>${esc(r.hora)}</td><td>${esc(r.dato)}</td><td>${esc(r.app)} ${esc(r.unidad)}<br><span class="note">${esc(r.bytes)}</span></td><td>${r.ref === '' ? '—' : esc(r.ref) + ' ' + esc(r.unidad)}${r.dif === '' ? '' : '<br><span class="note">diferencia ' + esc(r.dif) + ', margen ±' + esc(r.margen) + '</span>'}</td><td>${esc(VSRCN[r.src] || r.src)}</td><td class="vRes ${cls}">${rt}</td><td>${esc(r.nota || '')}</td><td><button class="vDel" data-i="${i}" aria-label="Borrar esta comparación">Borrar</button></td></tr>`;
+    }).join('') + '</tbody>' : '';
+}
+$('vSel').onchange = () => { $('vMsg').textContent = ''; $('vRef').value = ''; const p = vSelP(); if (p && running) last[p.k] = 0; paintValForm(); };
+$('vRef').oninput = paintValForm;
+$('vNeg').onclick = () => { const v = $('vRef').value.trim(); $('vRef').value = v.startsWith('-') ? v.slice(1) : '-' + v; paintValForm(); };
+$('vSrc').onchange = () => { if ($('vSrc').value === 'prueba' && $('vRes').value === 'auto' && $('vRef').value.trim() === '') $('vRes').value = 'ok'; };
+$('vSave').onclick = () => {
+  const p = vSelP(), s = st[p.k], msg = $('vMsg');
+  if (!s || !s.ok) { msg.textContent = 'La app no tiene lectura de este dato todavía. Conecta el adaptador y espera que aparezca arriba.'; return; }
+  const age = (Date.now() - s.ts) / 1000;
+  if (age > 120) { msg.textContent = 'La lectura tiene más de 2 minutos. Espera a que se actualice (la pedí de nuevo) y guarda.'; last[p.k] = 0; return; }
+  const refTxt = String($('vRef').value).trim().replace(',', '.'), ref = refTxt === '' ? null : parseFloat(refTxt);
+  if (refTxt !== '' && !isFinite(ref)) { msg.textContent = 'Escribe solo el número (p. ej. 13.8 o -12).'; return; }
+  let res = $('vRes').value, dif = '', margen = '';
+  if (res === 'auto') {
+    if (ref == null) { msg.textContent = 'Escribe lo que dice tu referencia, o en Resultado escoge Cuadró o No cuadró.'; return; }
+    const t = vTol(p, ref); dif = +(s.v - ref).toFixed(p.dec + 1); margen = +t.toPrecision(3);
+    res = Math.abs(s.v - ref) <= t ? 'ok' : 'no';
+  } else if (ref != null) { dif = +(s.v - ref).toFixed(p.dec + 1); }
+  const r = { hora: new Date().toLocaleString('sv-SE'), datos: demo ? 'DEMO' : 'carro', k: p.k, dato: p.name, modulo: B.hex(p.h, 3), pedido: B.hex(p.mode, 2) + ' ' + B.hex(p.pid, p.mode === 1 ? 2 : 4), bytes: s.raw, app: +s.v.toFixed(p.dec + 1), unidad: p.unit || '', ref: ref == null ? '' : ref, src: $('vSrc').value, res, dif, margen, nota: $('vNote').value.trim().slice(0, 200) };
+  vals.push(r); vSaveStore();
+  const st2 = vStats(p.k), counts = VCOUNTS[r.src] && r.datos === 'carro';
+  msg.textContent = (res === 'ok' ? 'Cuadró' : 'No cuadró') + (dif !== '' ? ' (diferencia ' + dif + ' ' + r.unidad + (margen !== '' ? ', margen ±' + margen : '') + ')' : '') + '. ' +
+    (!counts ? (r.datos !== 'carro' ? 'Es una lectura DEMO, así que no cuenta.' : 'Esta fuente no cuenta para comprobar.') : st2.m >= 2 && !st2.x ? 'Listo: ya sale como comprobado en tu carro.' : st2.x ? 'Queda marcado como no cuadró hasta que lo revisemos.' : 'Falta ' + (2 - st2.m) + ' comparación más que cuadre.');
+  $('vRef').value = ''; $('vNote').value = '';
+  paintTags(); renderVal();
+};
+$('vTbl').onclick = e => { const b = e.target.closest('.vDel'); if (!b) return; vals.splice(+b.dataset.i, 1); vSaveStore(); paintTags(); renderVal(); };
+let vClearArm = 0;
+$('vClear').onclick = () => {
+  if (!vals.length) return;
+  // two taps instead of confirm(): dialogs can be blocked inside the Claude frame
+  if (Date.now() - vClearArm > 4000) { vClearArm = Date.now(); $('vClear').textContent = 'Toca otra vez para borrar ' + vals.length; setTimeout(() => { $('vClear').textContent = 'Borrar todas'; }, 4000); return; }
+  vClearArm = 0; vals = []; vSaveStore(); $('vClear').textContent = 'Borrar todas'; $('vMsg').textContent = 'Comparaciones borradas.'; paintTags(); renderVal();
+};
+const VCOLS = ['hora', 'datos', 'dato', 'k', 'modulo', 'pedido', 'bytes', 'app', 'unidad', 'ref', 'src', 'res', 'dif', 'margen', 'nota'];
+$('vCopy').onclick = async () => { try { await navigator.clipboard.writeText(B.toCSV(vals, VCOLS)); $('vMsg').textContent = 'CSV copiado (' + vals.length + ' comparaciones).'; } catch (e) { $('vMsg').textContent = 'No se pudo copiar: ' + e.message; } };
+$('vCsv').onclick = async () => {
+  if (!downloads) { $('vMsg').textContent = 'Aquí no se puede descargar; usa Copiar CSV.'; return; }
+  try { await downloads.save({ filename: 'bolt-validacion-' + new Date().toLocaleDateString('sv-SE') + '.csv', data: B.toCSV(vals, VCOLS) }); }
+  catch (e) { $('vMsg').textContent = 'La descarga no se completó: ' + (e.message || e) + '. Usa Copiar CSV.'; }
+};
+setInterval(() => { if ($('t-validar').classList.contains('on')) paintValNow(); }, 1000);
+if ($('t-validar').classList.contains('on')) renderVal();
+
 // ---------- PID table ----------
 function renderPids() {
   const list = ALL.concat([{ k: 'cells', name: '96 celdas individuales', h: 0x7E7, mode: 0x22, pid: 0x4181, st: 'V', src: 'SG', len: 2, mul: 5 / 65535, sub: 0, unit: 'V' }]);
   const form = p => (p.signed ? 'con signo ' : '') + (p.len === 1 ? 'A' : p.len === 2 ? '(A×256+B)' : '4 bytes') + (p.at ? ' (byte B)' : '') + (p.sub ? ' − ' + p.sub : '') + (p.mul !== 1 ? ' × ' + (+p.mul.toPrecision(5)) : '');
   const state = p => { const s = st[p.k]; return !s ? '—' : s.unsup ? 'no responde' : s.ok ? 'responde' : 'error: ' + s.err; };
   $('pTbl').innerHTML = '<thead><tr><th>Dato</th><th>Módulo</th><th>Pedido</th><th>Fórmula</th><th>Marca</th><th>En tu carro</th></tr></thead><tbody>' +
-    list.map(p => `<tr><td>${esc(p.name)}${p.off ? ' (respaldo)' : ''}</td><td>${B.hex(p.h, 3)}</td><td>${B.hex(p.mode, 2)} ${p.k === 'cells' ? '4181…419F, 4200…4240' : B.hex(p.pid, p.mode === 1 ? 2 : 4)}</td><td>${esc(form(p))} ${esc(p.unit || '')}</td><td>${TAGS[p.st]}<br><span class="note">${esc(B.SRC[p.src])}</span></td><td>${esc(state(p))}</td></tr>`).join('') + '</tbody>';
+    list.map(p => `<tr><td>${esc(p.name)}${p.off ? ' (respaldo)' : ''}</td><td>${B.hex(p.h, 3)}</td><td>${B.hex(p.mode, 2)} ${p.k === 'cells' ? '4181…419F, 4200…4240' : B.hex(p.pid, p.mode === 1 ? 2 : 4)}</td><td>${esc(form(p))} ${esc(p.unit || '')}</td><td>${p.k === 'cells' ? TAGS[p.st] : tagFor(p)}<br><span class="note">${esc(B.SRC[p.src])}</span></td><td>${esc(state(p))}</td></tr>`).join('') + '</tbody>';
 }
 $('bRetry').onclick = () => { for (const k in st) { st[k].unsup = false; st[k].fails = 0; } for (const k in last) last[k] = 0; renderPids(); ALL.forEach(p => paint(p.k)); paintNoResp(); };
 $('srcList').innerHTML = [
