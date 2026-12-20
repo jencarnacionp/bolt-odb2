@@ -310,6 +310,20 @@ footer b{color:var(--ink);font-weight:600}
   </section>
 
   <section id="t-validar">
+    <h2>Pruebas guiadas</h2>
+    <p class="note">Cada prueba te dice qué hacer paso a paso, toma las lecturas sola y compara contra lo que debería pasar. Lo que "debería pasar" en cada regla es mi criterio, sacado de cómo funciona el carro [INFERENCIA]; por eso cada resultado dice qué esperaba. Al final tocas Guardar y quedan en la tabla de abajo como cualquier comparación.</p>
+    <div class="m valBox">
+      <label for="gSel">Prueba</label>
+      <select id="gSel"></select>
+      <p class="note" id="gWhere"></p>
+      <div id="gSteps"></div>
+      <div class="row"><button id="gTake" class="pri">Tomar lectura</button><button id="gReset">Empezar de nuevo</button></div>
+      <p class="note" id="gMsg" role="status"></p>
+      <div class="dRes" id="gRes"></div>
+      <div class="row"><button id="gSave" hidden>Guardar resultados en Validar</button></div>
+    </div>
+    <details><summary>Qué dato cubre cada prueba y cuáles no se pueden probar</summary><div class="note" id="gCov"></div></details>
+
     <h2>Validar valores</h2>
     <p class="note">Para quitarle el VERIFICAR a un dato: escoge el dato, mira tu referencia (tablero, multímetro, pantalla de la estación o una prueba física) en el mismo momento, anota lo que dice y toca Guardar. La app guarda tu número al lado de su lectura, los bytes crudos y la hora. Con 2 comparaciones que cuadren, el dato sale como <span class="tag tOk">comprobado en tu carro</span>. Car Scanner, Torque y otras apps no cuentan, porque usan la misma lista comunitaria.</p>
     <div class="m valBox">
@@ -1580,6 +1594,209 @@ $('dClear').onclick = () => {
   dClearArm = 0; deltas = []; try { localStorage.setItem('bolt.deltas', '[]'); } catch (e) {} $('dClear').textContent = 'Borrar todas'; renderDeltas();
 };
 if ($('t-consumo').classList.contains('on')) { paintConsumo(); renderDeltas(); }
+
+// ---------- guided tests (Validar) ----------
+// Each test: steps the user performs, a timed sample per step, and rules (my expectations, [INFERENCIA]) that compare
+// the readings with a physical change or with a number he reads (dashboard, meter, charging station).
+const gG = (S, i, k) => S[i] && S[i][k] && S[i][k].n ? S[i][k] : null;
+const gN = x => x == null || String(x).trim() === '' ? null : (isFinite(parseFloat(String(x).replace(',', '.'))) ? parseFloat(String(x).replace(',', '.')) : null);
+function gCmp(S, i, k, ref, tol, src, why) {
+  const a = gG(S, i, k); if (!a || ref == null) return { k, ok: null, detail: !a ? 'sin lectura' : 'no anotaste la referencia' };
+  return { k, ok: Math.abs(a.m - ref) <= tol, app: a.m, ref, tol, src, detail: (why ? why + ': ' : '') + 'leyó ' + fmt(a.m, byK[k].dec) + ', referencia ' + fmt(ref, byK[k].dec) + ' (margen ±' + fmt(tol, 2) + ')' };
+}
+function gUp(S, k, min, why) {
+  const a = gG(S, 0, k), b = gG(S, 1, k); if (!a || !b) return { k, ok: null, detail: 'sin lectura en algún paso' };
+  return { k, ok: b.m - a.m > min, app: b.m, ref: '', src: 'prueba', detail: (why ? why + ': ' : '') + 'pasó de ' + fmt(a.m, byK[k].dec) + ' a ' + fmt(b.m, byK[k].dec) + ' (esperaba que subiera más de ' + min + ')' };
+}
+function gFlag(S, k, i0, i1, why) {   // 0/1 style flags: off in step i0, on in step i1
+  const a = gG(S, i0, k), b = gG(S, i1, k); if (!a || !b) return { k, ok: null, detail: 'sin lectura en algún paso' };
+  return { k, ok: a.m < 0.5 && b.m >= 0.5, app: b.m, ref: '', src: 'prueba', detail: why + ': leyó ' + fmt(a.m, 1) + ' y luego ' + fmt(b.m, 1) };
+}
+const PARK = 'Carro encendido (Ready), en Park, parado.', DRIVE = 'Manejando: que un acompañante toque la pantalla. Nunca la toques tú manejando.';
+const GT = [
+  { id: 'tablero', t: 'Tablero: batería, odómetro y temperatura de afuera', where: PARK + ' Lee el tablero y anota los tres números.', park: true,
+    keys: ['soc', 'hybStd', 'odo', 'tAmb', 'ambStd'],
+    steps: [{ t: 'Anota lo que dice el tablero en este momento y toca Tomar lectura.', s: 10, ask: [['pct', '% de batería del tablero'], ['odo', 'Odómetro del tablero (km)'], ['ext', 'Temperatura de afuera del tablero (°C)']] }],
+    rules: (S, I) => [gCmp(S, 0, 'soc', gN(I[0].pct), 1.5, 'tablero'), gCmp(S, 0, 'hybStd', gN(I[0].pct), 2, 'tablero'), gCmp(S, 0, 'odo', gN(I[0].odo), 2, 'tablero'),
+      gCmp(S, 0, 'tAmb', gN(I[0].ext), 2, 'tablero'), gCmp(S, 0, 'ambStd', gN(I[0].ext), 2, 'tablero')] },
+  { id: 'v12', t: 'Multímetro en la batería de 12V', where: PARK + ' Multímetro en los bornes de la batería de 12V (debajo del capó).', park: true,
+    keys: ['v12ecm', 'modVStd', 'apmV'],
+    steps: [{ t: 'Mide la batería con el multímetro, anota el voltaje y toca Tomar lectura.', s: 10, ask: [['mm', 'Voltaje del multímetro (V)']] }],
+    rules: (S, I) => [gCmp(S, 0, 'v12ecm', gN(I[0].mm), 0.15, 'multimetro'), gCmp(S, 0, 'modVStd', gN(I[0].mm), 0.15, 'multimetro'),
+      gCmp(S, 0, 'apmV', gN(I[0].mm), 0.4, 'multimetro', 'el convertidor debe estar llevando la batería cerca de su voltaje objetivo [INFERENCIA]')] },
+  { id: 'enc', t: 'Accesorio y encendido', where: 'Parado en Park. Empiezas en accesorio (botón de encendido sin pisar el freno) y luego enciendes (Ready).', park: true,
+    keys: ['pwrMode', 'apmEn'],
+    steps: [{ t: 'Carro en accesorio: pantalla prendida, sin Ready.', s: 10 }, { t: 'Carro encendido: pisa el freno y enciende hasta que diga Ready.', s: 10 }],
+    rules: S => { const a = gG(S, 0, 'pwrMode'), b = gG(S, 1, 'pwrMode');
+      return [!a || !b ? { k: 'pwrMode', ok: null, detail: 'sin lectura en algún paso' } : { k: 'pwrMode', ok: a.min === a.max && b.min === b.max && a.m !== b.m, app: b.m, ref: '', src: 'prueba', detail: 'accesorio ' + fmt(a.m, 0) + ', encendido ' + fmt(b.m, 0) + ' (esperaba un código fijo distinto en cada estado)' },
+        gFlag(S, 'apmEn', 0, 1, 'el convertidor de 12V debe activarse con Ready [INFERENCIA]')]; } },
+  { id: 'pedal', t: 'Pedal del acelerador', where: PARK + ' En Park el carro no se mueve aunque pises.', park: true,
+    keys: ['accel'],
+    steps: [{ t: 'Pie fuera del acelerador.', s: 6 }, { t: 'Acelerador pisado a fondo y sostenido.', s: 6 }],
+    rules: S => { const a = gG(S, 0, 'accel'), b = gG(S, 1, 'accel');
+      return [!a || !b ? { k: 'accel', ok: null, detail: 'sin lectura en algún paso' } : { k: 'accel', ok: a.m <= 5 && b.m >= 85, app: b.m, ref: '', src: 'prueba', detail: 'suelto ' + fmt(a.m, 0) + ' %, a fondo ' + fmt(b.m, 0) + ' % (esperaba ≤5 % y ≥85 %)' }]; } },
+  { id: 'cambios', t: 'Cambios P, R, N y D', where: 'Parado, pie firme en el freno todo el tiempo.', park: true,
+    keys: ['gear', 'rpm'],
+    steps: [{ t: 'Palanca en P.', s: 5 }, { t: 'Palanca en R (pie en el freno).', s: 5 }, { t: 'Palanca en N (pie en el freno).', s: 5 }, { t: 'Palanca en D (pie en el freno).', s: 5 }],
+    rules: S => { const g = [0, 1, 2, 3].map(i => gG(S, i, 'gear')), r = [0, 1, 2, 3].map(i => gG(S, i, 'rpm'));
+      const out = [];
+      if (g.some(x => !x)) out.push({ k: 'gear', ok: null, detail: 'sin lectura en algún paso' });
+      else { const vals = g.map(x => Math.round(x.m)), fixed = g.every(x => x.min === x.max); out.push({ k: 'gear', ok: fixed && new Set(vals).size === 4, app: vals[3], ref: '', src: 'prueba', detail: 'P=' + vals[0] + ', R=' + vals[1] + ', N=' + vals[2] + ', D=' + vals[3] + ' (esperaba un código fijo y distinto en cada una)' }); }
+      if (r.some(x => !x)) out.push({ k: 'rpm', ok: null, detail: 'sin lectura en algún paso' });
+      else out.push({ k: 'rpm', ok: r.every(x => Math.abs(x.m) < 30), app: r[3].m, ref: '', src: 'prueba', detail: 'parado debe dar 0 rpm; máximo leído ' + fmt(Math.max(...r.map(x => Math.abs(x.m))), 0) });
+      return out; } },
+  { id: 'clima', t: 'A/C prendido y apagado (si responde)', where: PARK + ' Esta prueba solo dice si cada dato responde al A/C; cuántos vatios gasta se mide en Consumo → Medir un sistema.', park: true,
+    keys: ['acOn', 'acRpm', 'blower', 'radFan', 'wAC', 'wACCmd', 'wACPwr'],
+    steps: [{ t: 'Todo el clima apagado.', s: 15 }, { t: 'A/C al máximo (frío máximo, ventilador alto). Espera 2 minutos antes de tocar Tomar lectura.', s: 20 }],
+    rules: S => [gFlag(S, 'acOn', 0, 1, 'el compresor debe pasar de 0 a 1'), gUp(S, 'acRpm', 500, 'el compresor debe girar'), gUp(S, 'blower', 20, 'el ventilador debe subir'),
+      gUp(S, 'wAC', 300, 'debe subir con el A/C'), gUp(S, 'wACCmd', 300, 'debe subir con el A/C'), gUp(S, 'wACPwr', 300, 'debe subir con el A/C'),
+      (() => { const r = gUp(S, 'radFan', 5, 'el abanico del frente suele subir con el A/C [INFERENCIA]'); if (r.ok === false) { r.ok = null; r.detail += '; no concluye: puede no hacer falta'; } return r; })()] },
+  { id: 'calef', t: 'Calefacción prendida y apagada (si responde)', where: PARK + ' Igual que la del A/C, pero con la calefacción en HI.', park: true,
+    keys: ['wHeatCab', 'wHeatCabCmd'],
+    steps: [{ t: 'Todo el clima apagado.', s: 15 }, { t: 'Calefacción en HI con el ventilador alto. Espera 2 minutos antes de tocar Tomar lectura.', s: 20 }],
+    rules: S => [gUp(S, 'wHeatCab', 300, 'debe subir con la calefacción'), gUp(S, 'wHeatCabCmd', 300, 'debe subir con la calefacción')] },
+  { id: 'frio', t: 'Temperaturas con el carro frío', where: 'A primera hora: carro parado toda la noche (6 horas o más), sin cargar ni manejar todavía. Enciéndelo y haz la prueba enseguida.', park: true,
+    keys: ['tAmb', 'ambStd', 'tBatAvg', 'tBatMax', 'tBatMin', 'tCool', 'tM1', 'tM2', 'tM3', 'tM4', 'tM5', 'tM6', 'tElec', 'tMotor', 'tInv', 'dcT'],
+    steps: [{ t: 'Anota la temperatura de afuera (tablero o un termómetro a la sombra) y toca Tomar lectura.', s: 15, ask: [['ext', 'Temperatura de afuera (°C)']] }],
+    rules: (S, I) => { const ext = gN(I[0].ext);
+      return ['tAmb', 'ambStd'].map(k => gCmp(S, 0, k, ext, 2, 'tablero')).concat(['tBatAvg', 'tBatMax', 'tBatMin', 'tCool', 'tM1', 'tM2', 'tM3', 'tM4', 'tM5', 'tM6', 'tElec', 'tMotor', 'tInv', 'dcT']
+        .map(k => gCmp(S, 0, k, ext, 4, 'tablero', 'después de toda la noche parado debe estar cerca de la temperatura de afuera [INFERENCIA]'))); } },
+  { id: 'manejo', t: 'Velocidad y RPM (con acompañante)', where: DRIVE + ' Vía tranquila, velocidad constante.',
+    keys: ['speed', 'spdStd', 'rpm'],
+    steps: [{ t: 'Constante cerca de 40 km/h. El acompañante anota el velocímetro.', s: 6, ask: [['vel', 'Velocímetro (km/h)']] }, { t: 'Constante cerca de 80 km/h. El acompañante anota el velocímetro.', s: 6, ask: [['vel', 'Velocímetro (km/h)']] }],
+    rules: (S, I) => { const out = [];
+      for (const k of ['speed', 'spdStd']) { const r = [0, 1].map(i => { const a = gG(S, i, k), d = gN(I[i].vel); return a && d != null ? { ok: a.m >= d * 0.92 - 2 && a.m <= d + 2, a: a.m, d } : null; });
+        out.push(r.some(x => !x) ? { k, ok: null, detail: 'falta lectura o velocímetro' } : { k, ok: r[0].ok && r[1].ok, app: r[1].a, ref: r[1].d, src: 'tablero', detail: 'leyó ' + fmt(r[0].a, 0) + ' y ' + fmt(r[1].a, 0) + ' contra ' + r[0].d + ' y ' + r[1].d + ' del velocímetro (el velocímetro suele marcar un poco más [INFERENCIA])' }); }
+      const r = [0, 1].map(i => { const a = gG(S, i, 'rpm'), v = gG(S, i, 'speed'); return a && v && v.m > 5 ? a.m / v.m : null; });
+      out.push(r.some(x => !x) ? { k: 'rpm', ok: null, detail: 'falta lectura' } : { k: 'rpm', ok: Math.abs(r[0] - r[1]) / r[1] <= 0.05, app: gG(S, 1, 'rpm').m, ref: '', src: 'prueba', detail: 'rpm por km/h: ' + fmt(r[0], 1) + ' y ' + fmt(r[1], 1) + ' (con una sola marcha debe ser casi igual)' });
+      return out; } },
+  { id: 'potencia', t: 'Acelerar y regenerar (con acompañante)', where: DRIVE + ' Fíjate también si la barra dice "consumiendo" al acelerar y "regenerando" al soltar.',
+    keys: ['hvA', 'packA', 'hvV'],
+    steps: [{ t: 'Acelerando con medio pedal, sin frenar.', s: 5 }, { t: 'Pedal suelto en L o con la paleta de regeneración, bajando velocidad.', s: 5 }],
+    rules: S => ['hvA', 'packA'].map(k => { const a = gG(S, 0, k), b = gG(S, 1, k);
+      return !a || !b ? { k, ok: null, detail: 'sin lectura en algún paso' } : { k, ok: a.m > 10 && b.m < -3, app: a.m, ref: '', src: 'prueba', detail: 'acelerando ' + fmt(a.m, 1) + ' A, regenerando ' + fmt(b.m, 1) + ' A (esperaba positivo y luego negativo)' }; }) },
+  { id: 'cargaAC', t: 'Carga en cargador de pared o estación (nivel 2)', where: 'Carro parado frente al cargador. Hace falta que la estación o su app enseñe voltaje, amperes o kW.', park: true,
+    keys: ['door', 'chgLvl', 'acV', 'acA', 'chV', 'chA'],
+    steps: [{ t: 'Tapa del puerto cerrada, sin cargar.', s: 6 }, { t: 'Tapa del puerto abierta, sin conectar.', s: 6 },
+      { t: 'Conectado y cargando hace más de 2 minutos. Anota lo que enseñe la estación (lo que no enseñe, déjalo vacío).', s: 15, ask: [['v', 'Voltaje de la estación (V)'], ['a', 'Amperes de la estación (A)'], ['kw', 'kW de la estación']] }],
+    rules: (S, I) => { const v = gN(I[2].v), a = gN(I[2].a), kw = gN(I[2].kw), out = [];
+      const d0 = gG(S, 0, 'door'), d1 = gG(S, 1, 'door');
+      out.push(!d0 || !d1 ? { k: 'door', ok: null, detail: 'sin lectura' } : { k: 'door', ok: Math.round(d0.m) === 0 && Math.round(d1.m) === 1, app: d1.m, ref: '', src: 'prueba', detail: 'cerrada ' + fmt(d0.m, 0) + ', abierta ' + fmt(d1.m, 0) });
+      const l0 = gG(S, 0, 'chgLvl'), l2 = gG(S, 2, 'chgLvl');
+      out.push(!l0 || !l2 ? { k: 'chgLvl', ok: null, detail: 'sin lectura' } : { k: 'chgLvl', ok: Math.round(l0.m) === 0 && Math.round(l2.m) >= 1, app: l2.m, ref: '', src: 'prueba', detail: 'sin cargar ' + fmt(l0.m, 0) + ', cargando ' + fmt(l2.m, 0) + ' (esperaba 0 y luego 2 en nivel 2)' });
+      out.push(gCmp(S, 2, 'acV', v, v == null ? 0 : Math.max(3, 0.02 * v), 'estacion'), gCmp(S, 2, 'acA', a, a == null ? 0 : Math.max(0.5, 0.05 * a), 'estacion'));
+      const cv = gG(S, 2, 'chV'), ca = gG(S, 2, 'chA');
+      if (kw != null && cv && ca) { const out2 = cv.m * Math.abs(ca.m) / 1000, ok = out2 >= kw * 0.85 && out2 <= kw * 1.0;
+        for (const k of ['chV', 'chA']) out.push({ k, ok, app: gG(S, 2, k).m, ref: '', src: 'estacion', detail: 'salida del cargador ' + fmt(out2, 2) + ' kW contra ' + fmt(kw, 2) + ' kW de la estación (esperaba 85–100 %, por las pérdidas del cargador)' }); }
+      else for (const k of ['chV', 'chA']) out.push({ k, ok: null, detail: 'falta el kW de la estación' });
+      return out; } },
+  { id: 'finCarga', t: 'Energía de la última carga y número de cargas', where: 'Dos momentos: antes de conectar y cuando la carga termine. La app guarda el primer paso aunque cierres la página.', park: true,
+    keys: ['lastChg', 'cycles'],
+    steps: [{ t: 'Antes de conectar el cargador.', s: 6 }, { t: 'Carga terminada y desconectado. Anota los kWh que la estación o su app dice que entregó en esta carga.', s: 6, ask: [['kwh', 'kWh entregados por la estación']] }],
+    rules: (S, I) => { const kwh = gN(I[1].kwh), a = gG(S, 0, 'lastChg'), b = gG(S, 1, 'lastChg'), c0 = gG(S, 0, 'cycles'), c1 = gG(S, 1, 'cycles'), out = [];
+      out.push(!b || kwh == null ? { k: 'lastChg', ok: null, detail: 'falta lectura o los kWh' } : { k: 'lastChg', ok: b.m >= kwh * 0.8 && b.m <= kwh * 1.02 && (!a || a.m !== b.m), app: b.m, ref: kwh, src: 'estacion', detail: 'leyó ' + fmt(b.m, 2) + ' kWh contra ' + fmt(kwh, 2) + ' de la estación (esperaba 80–102 %: la estación cuenta las pérdidas del cargador)' });
+      if (!c0 || !c1) out.push({ k: 'cycles', ok: null, detail: 'sin lectura' });
+      else if (Math.round(c1.m) === Math.round(c0.m)) out.push({ k: 'cycles', ok: null, detail: 'no cambió (' + fmt(c1.m, 0) + '): puede que solo cuente cargas grandes; no concluye [INFERENCIA]' });
+      else out.push({ k: 'cycles', ok: Math.round(c1.m) - Math.round(c0.m) === 1, app: c1.m, ref: c0.m + 1, src: 'prueba', detail: 'antes ' + fmt(c0.m, 0) + ', después ' + fmt(c1.m, 0) + ' (esperaba +1)' });
+      return out; } },
+  { id: 'dc', t: 'Carga rápida DC', where: 'Cargando en una estación rápida DC. Anota lo que enseñe su pantalla en el mismo momento.', park: true,
+    keys: ['dcA', 'hvV', 'hvA', 'packA', 'cellAvg'],
+    steps: [{ t: 'Cargando a buena potencia. Anota voltaje, amperes y kW de la pantalla (lo que no enseñe, déjalo vacío).', s: 10, ask: [['v', 'Voltaje de la estación (V)'], ['a', 'Amperes de la estación (A)'], ['kw', 'kW de la estación']] }],
+    rules: (S, I) => { const v = gN(I[0].v), a = gN(I[0].a);
+      return [gCmp(S, 0, 'dcA', a, a == null ? 0 : Math.max(2, 0.05 * a), 'estacion'), gCmp(S, 0, 'hvV', v, v == null ? 0 : Math.max(3, 0.02 * v), 'estacion'),
+        gCmp(S, 0, 'hvA', a == null ? null : -a, a == null ? 0 : Math.max(2, 0.05 * a), 'estacion', 'cargando debe salir negativo'), gCmp(S, 0, 'packA', a == null ? null : -a, a == null ? 0 : Math.max(2, 0.05 * a), 'estacion', 'cargando debe salir negativo'),
+        gCmp(S, 0, 'cellAvg', v == null ? null : v / 96, 0.03, 'estacion', 'voltaje de la estación ÷ 96 celdas')]; } },
+  { id: 'celdas', t: 'Celdas contra el escaneo de las 96', where: 'Cualquier momento, carro encendido. Primero toca "Escanear 96 celdas" en la pestaña Celdas. No cuenta para comprobar (es otro dato de la app), pero dice si los dos cuadran.', park: true,
+    keys: ['cellMin', 'cellMax', 'cellAvg'],
+    steps: [{ t: 'Escaneo de 96 celdas hecho hace menos de 10 minutos.', s: 6 }],
+    rules: S => { if (!cellScan || Date.now() - cellScan.ts > 600000) return ['cellMin', 'cellMax', 'cellAvg'].map(k => ({ k, ok: null, detail: 'no hay escaneo de 96 celdas reciente' }));
+      return [gCmp(S, 0, 'cellMin', cellScan.mn, 0.01, 'appdato'), gCmp(S, 0, 'cellMax', cellScan.mx, 0.01, 'appdato'), gCmp(S, 0, 'cellAvg', cellScan.avg, 0.01, 'appdato')]; } }
+];
+const GNOTEST = { capAh: 'solo un taller con el software de GM lo lee', socRaw: 'no sale en el tablero', socVar: 'no sale en el tablero', minSocLim: 'no sale en el tablero', resist: 'tu carro no lo contesta',
+  chEff: 'es un resultado guardado del propio cargador', w14: 'no hay cómo medir la potencia disponible del convertidor', wHeatBat: 'solo trabaja con frío; en RD casi nunca', wHeatBatCmd: 'solo trabaja con frío; en RD casi nunca',
+  batPump: 'trabaja cuando la batería se calienta; no hay forma segura de provocarlo', elecPump: 'no hay referencia fuera del carro', cellMinN: 'el escaneo no guarda el número de celda', cellMaxN: 'el escaneo no guarda el número de celda' };
+let gt = null;
+try { gt = JSON.parse(localStorage.getItem('bolt.gtest') || 'null'); } catch (e) { gt = null; }
+const gDef = () => GT.find(t => t.id === $('gSel').value);
+function gSaveState() { try { localStorage.setItem('bolt.gtest', JSON.stringify(gt)); } catch (e) {} }
+function gRender() {
+  const t = gDef(); if (!t) return;
+  if (!gt || gt.id !== t.id) gt = { id: t.id, snaps: [], ins: [], res: null };
+  $('gWhere').textContent = t.where + ' Revisa: ' + t.keys.map(k => byK[k].name).join(', ') + '.';
+  const i = gt.snaps.length;
+  $('gSteps').innerHTML = '<ol style="padding-left:20px;margin:4px 0">' + t.steps.map((s, j) => `<li${j === i ? ' style="font-weight:600"' : ''}>${esc(s.t)}${j < i ? ' ✓' : ''}${j === i && s.ask ? s.ask.map(([id, n]) => `<br><label class="n" for="gi-${id}">${esc(n)}</label><input id="gi-${id}" type="text" inputmode="decimal" autocomplete="off">`).join('') : ''}</li>`).join('') + '</ol>';
+  $('gTake').hidden = i >= t.steps.length; $('gTake').textContent = 'Tomar lectura (paso ' + (i + 1) + ' de ' + t.steps.length + ')';
+  if (gt.res) gShowRes(); else { $('gRes').innerHTML = ''; $('gSave').hidden = true; }
+}
+function gShowRes() {
+  const r = gt.res;
+  $('gRes').innerHTML = r.map(x => `<div>${x.ok === true ? '✓' : x.ok === false ? '✗' : '–'} <b>${esc(byK[x.k].name)}</b>: ${x.ok === true ? 'cuadró' : x.ok === false ? 'no cuadró' : 'no concluye'}<br><span class="note">${esc(x.detail)}${x.src === 'appdato' ? ' · no cuenta para comprobar' : ''}</span></div>`).join('') + (gt.datos === 'DEMO' ? '<p class="note">DEMO: no cuenta.</p>' : '');
+  $('gSave').hidden = !r.some(x => x.ok != null) || gt.saved;
+}
+function gCov() {
+  const covered = new Set(GT.flatMap(t => t.keys));
+  const ver = VLIST.filter(p => p.st === 'V');
+  $('gCov').innerHTML = GT.map(t => `<p><b>${esc(t.t)}:</b> ${t.keys.map(k => esc(byK[k].name)).join(', ')}</p>`).join('') +
+    '<p><b>Sin prueba práctica:</b> ' + ver.filter(p => !covered.has(p.k) && !['wAC', 'wHeatCab'].includes(p.k)).map(p => esc(p.name) + ' (' + esc(GNOTEST[p.k] || 'no encontré una prueba sencilla') + ')').join('; ') + '.</p>' +
+    '<p>Los vatios del A/C y la calefacción se comprueban en Consumo → Medir un sistema.</p>';
+}
+$('gSel').innerHTML = GT.map(t => `<option value="${t.id}">${esc(t.t)}</option>`).join('');
+if (gt && GT.some(t => t.id === gt.id)) $('gSel').value = gt.id;
+$('gSel').onchange = () => { gt = null; $('gMsg').textContent = ''; gRender(); };
+$('gReset').onclick = () => { gt = null; try { localStorage.removeItem('bolt.gtest'); } catch (e) {} $('gMsg').textContent = ''; gRender(); };
+let gBusy = false;
+async function gSample(keys, sec) {
+  const ks = [...new Set(keys)].filter(k => byK[k] && !byK[k].off);
+  focus = new Set(ks.concat(['hvV', 'hvA', 'packA', 'speed', 'spdStd', 'chgLvl', 'acA', 'dcA']));
+  for (const k of focus) { last[k] = 0; if (st[k] && st[k].unsup) { st[k].unsup = false; st[k].fails = 0; } }
+  const t0 = Date.now(), acc = {}, seen = {};
+  for (const k of ks) { acc[k] = []; seen[k] = st[k] && st[k].ts || 0; }
+  try {
+    while (Date.now() - t0 < sec * 1000) {
+      await sleep(100);
+      if (!running) throw new Error('se desconectó el adaptador');
+      for (const k of ks) { const q = st[k]; if (q && q.ok && q.ts !== seen[k] && q.ts >= t0) { seen[k] = q.ts; acc[k].push(q.v); } }
+      $('gMsg').textContent = 'Leyendo: ' + Math.ceil(sec - (Date.now() - t0) / 1000) + ' s…';
+    }
+  } finally { focus = null; }
+  const out = {};
+  for (const k of ks) { const a = acc[k]; if (a.length) out[k] = { m: a.reduce((x, y) => x + y, 0) / a.length, n: a.length, min: Math.min(...a), max: Math.max(...a) }; }
+  return out;
+}
+$('gTake').onclick = async () => {
+  const t = gDef(); if (!t || gBusy) return;
+  if (!running) { $('gMsg').textContent = 'Conecta el adaptador (o el demo) primero.'; return; }
+  if (scanning) { $('gMsg').textContent = 'Espera a que termine el escaneo de celdas.'; return; }
+  const spd = val('speed') ?? val('spdStd');
+  if (t.park && !demo && spd != null && spd > 2) { $('gMsg').textContent = 'Esta prueba es con el carro parado.'; return; }
+  const i = gt.snaps.length, step = t.steps[i], ins = {};
+  for (const [id] of step.ask || []) { ins[id] = $('gi-' + id).value.trim(); if (ins[id] !== '' && gN(ins[id]) == null) { $('gMsg').textContent = 'Escribe solo números (p. ej. 13.8).'; return; } }
+  gBusy = true;
+  try {
+    const snap = await gSample(t.keys, step.s);
+    gt.snaps.push(snap); gt.ins.push(ins); gt.datos = demo ? 'DEMO' : (gt.datos === 'DEMO' ? 'DEMO' : 'carro');
+    if (gt.snaps.length === t.steps.length) { gt.res = t.rules(gt.snaps, gt.ins).filter(Boolean); $('gMsg').textContent = 'Listo. Revisa los resultados y toca Guardar.'; }
+    else $('gMsg').textContent = 'Paso ' + (i + 1) + ' tomado. Sigue con el paso ' + (i + 2) + '.';
+    gSaveState(); gRender();
+  } catch (e) { $('gMsg').textContent = 'No se pudo leer: ' + e.message; }
+  gBusy = false;
+};
+$('gSave').onclick = () => {
+  const t = gDef(); if (!t || !gt || !gt.res) return;
+  const hora = new Date().toLocaleString('sv-SE'); let n = 0;
+  for (const x of gt.res) {
+    if (x.ok == null) continue;
+    const p = byK[x.k];
+    vals.push({ hora, datos: gt.datos || 'carro', k: x.k, dato: p.name, modulo: B.hex(p.h, 3), pedido: B.hex(p.mode, 2) + ' ' + B.hex(p.pid, p.mode === 1 ? 2 : 4), bytes: 'prueba guiada: ' + t.t,
+      app: x.app == null ? '' : +(+x.app).toFixed(p.dec + 1), unidad: p.unit || '', ref: x.ref == null ? '' : x.ref, src: x.src || 'prueba', res: x.ok ? 'ok' : 'no',
+      dif: x.ref !== '' && x.ref != null && x.app != null ? +(x.app - x.ref).toFixed(p.dec + 1) : '', margen: x.tol == null ? '' : +x.tol.toPrecision(3), nota: x.detail.slice(0, 200) });
+    n++;
+  }
+  vSaveStore(); gt.saved = true; gSaveState(); paintTags(); renderVal();
+  $('gMsg').textContent = n + ' resultados guardados en la tabla de abajo.' + (gt.datos === 'DEMO' ? ' Son de DEMO, así que no cuentan.' : '');
+  $('gSave').hidden = true;
+};
+gCov(); gRender();
 
 // ---------- PID table ----------
 function renderPids() {
