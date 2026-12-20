@@ -135,6 +135,12 @@ nav button[aria-selected=true]{background:var(--ink);color:var(--bg)}
 .vRes.ok{color:var(--acc);font-weight:600}.vRes.no{color:var(--bad);font-weight:600}.vRes.other{color:var(--mut)}
 .vDel{min-height:34px;padding:0 10px;font-size:14px}
 .note{font-size:14px;color:var(--mut);max-width:70ch}
+.cBig{font-size:30px;font-variant-numeric:tabular-nums}
+.cRow{display:grid;grid-template-columns:1fr auto;gap:3px 10px;margin-top:10px;font-size:15px;align-items:baseline}
+.cRow b{font-variant-numeric:tabular-nums}.cRow .n{grid-column:1/-1;font-size:12px;color:var(--mut)}
+.cRow i{grid-column:1/-1;display:block;height:10px;border-radius:5px;background:var(--warn);min-width:2px;transition:width .5s ease-out}
+.cRow.rest i{background:var(--mut)}.cRow.na b{color:var(--mut)}.cRow.na i{opacity:.25}
+.dRes{font-size:15px;line-height:1.45}.dRes b{font-variant-numeric:tabular-nums}
 section{display:none;padding-bottom:30px}section.on{display:block}
 #cells{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:5px;margin-top:12px}
 #cells div{font-size:12px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:5px 4px;text-align:center;border-bottom:4px solid var(--line);font-variant-numeric:tabular-nums}
@@ -221,7 +227,7 @@ footer b{color:var(--ink);font-weight:600}
     <h2>Temperaturas</h2><div class="grid" data-g="tmp"></div>
     <h2>Manejo</h2><div class="grid" data-g="drv"></div>
     <h2>Accesorios y 12V</h2><div class="grid" data-g="aux"></div>
-    <p class="note">Calefacción (22 41B4), A/C (22 41B2) y calentador de batería (22 41B6): la lista comunitaria los da como vatios, pero en tu carro, estacionado, marcaron 1,899 W y 800 W mientras la potencia HV total era ~0.4 kW. Eso no cuadra, así que no los tomes como consumo real [VERIFICAR]: puede que sean otra cosa (por ejemplo, potencia pedida o disponible) o que la escala sea otra [INFERENCIA]. Cuando uno pasa de la potencia HV total, la tarjeta se marca en amarillo.</p>
+    <p class="note">Calefacción (22 41B4), A/C (22 41B2) y calentador de batería (22 41B6): la lista comunitaria los da como vatios medidos, pero el 14 dic en tu carro, estacionado, marcaron 1,899 W y 800 W mientras la potencia HV total era ~0.4 kW. Eso no cuadra, así que no los tomes como consumo real todavía [VERIFICAR]. Un dueño en el foro chevybolt.org vio que 41B2 se mueve con la calefacción y no con el A/C [VERIFICAR]. Cuando uno pasa de la potencia HV total, la tarjeta se marca en amarillo. La pestaña <b>Consumo</b> tiene una prueba de prender y apagar para salir de la duda.</p>
     <p class="note">Sistema 12V = voltaje que reporta el carro (22 0042 y SAE 01 42). Con el carro encendido el convertidor DC-DC carga la batería de 12V, así que ~13.5–14.5 V es lo esperado [INFERENCIA]. El "adaptador" (ATRV) lo mide el Veepeak por su propio cableado y suele leer más bajo [INFERENCIA].</p>
     <h2>Estándar SAE (Modo 01)</h2><div class="grid" data-g="std"></div>
     <details id="noResp" hidden><summary id="noRespS">PIDs que tu carro no contesta</summary>
@@ -231,6 +237,38 @@ footer b{color:var(--ink);font-weight:600}
     <h2>Diagnóstico (solo lectura)</h2>
     <div class="row"><button id="bDtc">Leer códigos (Modo 03)</button><button id="bVin">Leer VIN</button><button id="bSup">PIDs Modo 01 soportados</button></div>
     <pre id="diag">Aquí salen los resultados. Esta app no borra códigos.</pre>
+  </section>
+
+  <section id="t-consumo">
+    <h2>Consumo ahora</h2>
+    <div class="m">
+      <div class="row" style="justify-content:space-between;align-items:baseline"><span class="n">Potencia HV total</span><b id="cTot" class="cBig">--</b></div>
+      <div class="note" id="cTotS"></div>
+      <div id="cBars"></div>
+      <p class="note" id="cWarn"></p>
+    </div>
+    <p class="note">El total sale de voltaje × corriente HV, que es lo que mide el carro en la batería grande [INFERENCIA]. A/C, calefacción y calentador de batería son los únicos sistemas que la lista comunitaria da en vatios, y en tu carro todavía no cuadran [VERIFICAR]. Luces, radio, pantalla, ventilador, bombas, limpiaparabrisas y asientos no tienen PID propio: todos cuelgan del convertidor de 12V y solo salen dentro del "resto" [INFERENCIA]. Para saber cuánto gasta cada uno, usa "Medir un sistema" abajo.</p>
+    <h2>Clima, bombas y 12V</h2><div class="grid" data-g="hvac"></div>
+    <p class="note">Estos dicen si el sistema está trabajando y qué tan fuerte (encendido, %, rpm). Solo los que dicen W serían potencia, y todos están por comprobar en tu carro [VERIFICAR]. El de 82B7 la lista lo marca como dudoso; si tu carro no lo contesta, se esconde solo.</p>
+    <h2>Medir un sistema (prender y apagar)</h2>
+    <div class="m valBox">
+      <label for="dSys">Sistema</label>
+      <select id="dSys"></select>
+      <input id="dOther" type="text" autocomplete="off" placeholder="Escribe cuál" hidden>
+      <ol class="note" style="padding-left:20px;margin:4px 0">
+        <li>Carro encendido, en Park y sin cargar. Deja todo lo demás igual.</li>
+        <li>Con el sistema <b>apagado</b>, toca "Medir apagado" y no toques nada por 20 segundos.</li>
+        <li>Préndelo, espera unos 30 segundos a que se estabilice y toca "Medir prendido".</li>
+      </ol>
+      <div class="row"><button id="dBase">1. Medir apagado</button><button id="dOn">2. Medir prendido</button></div>
+      <p class="note" id="dMsg" role="status"></p>
+      <div class="dRes" id="dRes"></div>
+      <div class="row"><button id="dVal" hidden>Anotar en Validar</button></div>
+    </div>
+    <p class="note">La diferencia es lo que gasta ese sistema visto desde la batería grande. Para lo que va por 12V (luces, radio, asientos) incluye la pérdida del convertidor [INFERENCIA]. Cosas chicas como una luz de 50 W pueden quedar dentro del ruido; la app te dice cuándo la diferencia no se distingue.</p>
+    <h2>Mediciones guardadas</h2>
+    <div class="row"><button id="dCopy">Copiar CSV</button><button id="dClear">Borrar todas</button></div>
+    <div class="scroll"><table class="stack" id="dTbl"></table></div>
   </section>
 
   <section id="t-celdas">
@@ -393,6 +431,20 @@ footer b{color:var(--ink);font-weight:600}
     P('wHeatBat', 'Calentador batería (41B6)', 'aux', 0x7E4, 0x41B6, 2, 1, { unit: 'W', every: 10, dec: 0 }),
     P('w14', 'Potencia disponible 14V', 'aux', 0x7E4, 0x41B0, 2, 1 / 16, { unit: 'W', every: 30, dec: 0 }),
     P('v12ecm', 'Sistema 12V (módulo 7E0)', 'aux', 0x7E0, 0x0042, 2, 0.001, { unit: 'V', every: 10, dec: 2 }),
+    // Consumo al detalle: lo que la lista comunitaria da de clima, bombas y convertidor 12V (Dec 20). Todos VERIFICAR.
+    // Watts only where the list says W; the rest are activity indicators (%, rpm, on/off), not power.
+    P('wACCmd', 'A/C potencia pedida (41B1)', 'hvac', 0x7E4, 0x41B1, 2, 1, { unit: 'W', every: 10, dec: 0 }),
+    P('wACPwr', 'Compresor A/C consumo (82B7)', 'hvac', 0x7E4, 0x82B7, 2, 1, { unit: 'W', every: 10, dec: 0 }),
+    P('wHeatCabCmd', 'Calefacción potencia pedida (41B3)', 'hvac', 0x7E4, 0x41B3, 2, 1, { signed: true, unit: 'W', every: 10, dec: 0 }),
+    P('wHeatBatCmd', 'Calentador batería pedido (41B5)', 'hvac', 0x7E4, 0x41B5, 2, 1, { unit: 'W', every: 30, dec: 0 }),
+    P('acOn', 'Compresor A/C encendido (1 = sí)', 'hvac', 0x7E4, 0x451F, 1, 1, { sub: 1, every: 5, dec: 0 }),
+    P('acRpm', 'Compresor A/C velocidad', 'hvac', 0x7E4, 0x82B5, 2, 1, { unit: 'rpm', every: 5, dec: 0 }),
+    P('blower', 'Ventilador de cabina (pedido)', 'hvac', 0x7E4, 0x451E, 1, 1 / 2.55, { unit: '%', every: 5, dec: 0 }),
+    P('radFan', 'Abanico del radiador (pedido)', 'hvac', 0x7E4, 0x13AF, 1, 1 / 2.55, { unit: '%', every: 10, dec: 0 }),
+    P('batPump', 'Bomba refrigerante batería', 'hvac', 0x7E4, 0x435A, 1, 25, { unit: 'rpm', every: 10, dec: 0 }),
+    P('elecPump', 'Bomba refrigerante electrónica', 'hvac', 0x7E4, 0x4358, 1, 25, { unit: 'rpm', every: 10, dec: 0 }),
+    P('apmV', 'Convertidor 12V: voltaje objetivo', 'hvac', 0x7E0, 0x1C47, 1, 0.1, { unit: 'V', every: 15, dec: 1 }),
+    P('apmEn', 'Convertidor 12V activo (1 = sí)', 'hvac', 0x7E0, 0x1C39, 1, 1 / 128, { every: 15, dec: 1 }),
     // Carga
     P('chgLvl', 'Nivel de carga (0-3)', 'chg', 0x7E4, 0x4531, 1, 1, { every: 10, dec: 0 }),
     P('acV', 'AC entrada voltaje', 'chg', 0x7E4, 0x4368, 1, 2, { unit: 'V', every: 5, dec: 0 }),
@@ -622,7 +674,7 @@ footer b{color:var(--ink);font-weight:600}
         cellMin: 3.771, cellMinN: 17, cellMax: 3.779, cellMaxN: 62, cellAvg: 3.775,
         tBatAvg: 30, tBatMax: 31, tBatMin: 29, tCool: 27, tM1: 29, tM2: 30, tM3: 30, tM4: 31, tM5: 30, tM6: 29,
         tAmb: 31, tMotor: 48, tInv: 44, tElec: 36, speed: spd, rpm: spd * 81, accel: Math.max(0, 20 + 30 * d), gear: 4, pwrMode: 2,
-        wHeatCab: 0, wAC: 1200, wHeatBat: 0, w14: 600, v12ecm: 14.1, chgLvl: 0, acV: 0, acA: 0, chV: 0, chA: 0, dcA: 0, dcT: 30, lastChg: 21.5, chEff: 90, door: 0,
+        wHeatCab: 0, wAC: 1200, wHeatBat: 0, w14: 600, v12ecm: 14.1, wACCmd: 1250, wACPwr: 1150, wHeatCabCmd: 0, wHeatBatCmd: 0, acOn: 1, acRpm: 3200, blower: 45, radFan: 30, batPump: 1500, elecPump: 2000, apmV: 14.1, apmEn: 1, chgLvl: 0, acV: 0, acA: 0, chV: 0, chA: 0, dcA: 0, dcT: 30, lastChg: 21.5, chEff: 90, door: 0,
         odo: 12345.6, spdStd: spd, ambStd: 31, hybStd: 70.2, modVStd: 14.1, dtcDist: 4321
       };
       return v;
@@ -720,6 +772,18 @@ const VHOW = {
   wHeatCab: 'Prueba física parado: anota el valor con la calefacción apagada y luego al máximo. Si no cambia, no mide eso: marca No cuadró.',
   wAC: 'Prueba física parado: anota el valor con el A/C apagado y luego al máximo. Si no cambia, no mide eso: marca No cuadró.',
   wHeatBat: 'Solo trabaja con frío o cargando en frío; en RD casi nunca se enciende. Sin prueba, se queda en VERIFICAR.',
+  wACCmd: 'Prueba física parado: con el A/C apagado debe dar cerca de 0, y subir al prenderlo. Mejor: usa "Medir un sistema" en la pestaña Consumo y compara con la diferencia de potencia HV.',
+  wACPwr: 'Usa "Medir un sistema" (A/C) en la pestaña Consumo: la diferencia de potencia HV debe parecerse a este valor.',
+  wHeatCabCmd: 'Prueba física parado: calefacción apagada cerca de 0, al máximo debe subir. Compárala con "Medir un sistema" (calefacción).',
+  wHeatBatCmd: 'Solo trabaja con frío o cargando en frío; en RD casi nunca se enciende. Sin prueba, se queda en VERIFICAR.',
+  acOn: 'Prueba física parado: 0 con el A/C apagado (botón A/C sin luz) y 1 al prenderlo. Marca Cuadró o No cuadró.',
+  acRpm: 'Prueba física parado: 0 con el A/C apagado; al prenderlo debe subir (miles de rpm) y bajar cuando la cabina se enfría. Marca Cuadró o No cuadró.',
+  blower: 'Prueba física parado: sube el ventilador de 1 a máximo. El % debe subir en escalones. Marca Cuadró o No cuadró.',
+  radFan: 'Prueba física parado con el A/C al máximo en un día caliente: debe subir y oírse el abanico al frente. Marca Cuadró o No cuadró.',
+  batPump: 'Prueba física: suele trabajar cargando o manejando con la batería caliente [INFERENCIA]. Si nunca pasa de 0, no se puede comprobar.',
+  elecPump: 'Prueba física: con el carro encendido debería estar trabajando (más de 0) [INFERENCIA]. Marca Cuadró o No cuadró.',
+  apmV: 'Compara con el voltaje del multímetro en la batería de 12V con el carro encendido: debe quedar cerca (±0.3 V) [INFERENCIA].',
+  apmEn: 'Prueba física: 1 con el carro encendido, 0 apagado. Marca Cuadró o No cuadró.',
   v12ecm: 'Multímetro en los bornes de la batería de 12V con el carro encendido.', modVStd: 'Multímetro en los bornes de la batería de 12V con el carro encendido.',
   chgLvl: 'Prueba física: 0 sin cargar y 2 en un cargador de pared (L2). Marca Cuadró o No cuadró.',
   acV: 'Compara con el voltaje que muestra la estación o su app mientras carga.', acA: 'Compara con los amperes que muestra la estación o su app mientras carga.',
@@ -771,7 +835,7 @@ function tagFor(p) {
 }
 
 // ---------- tabs ----------
-const TABS = [['panel', 'Panel'], ['celdas', 'Celdas'], ['carga', 'Carga'], ['consola', 'Consola'], ['registro', 'Registro'], ['validar', 'Validar'], ['pids', 'PIDs y fuentes']];
+const TABS = [['panel', 'Panel'], ['consumo', 'Consumo'], ['celdas', 'Celdas'], ['carga', 'Carga'], ['consola', 'Consola'], ['registro', 'Registro'], ['validar', 'Validar'], ['pids', 'PIDs y fuentes']];
 $('tabs').innerHTML = TABS.map(([id, n]) => `<button role="tab" id="tb-${id}" aria-selected="false">${n}</button>`).join('');
 function show(id) {
   if (!TABS.some(t => t[0] === id)) id = 'panel';
@@ -779,6 +843,7 @@ function show(id) {
   if (id === 'pids') renderPids();
   if (id === 'registro') renderLog();
   if (id === 'validar') renderVal();
+  if (id === 'consumo') setTimeout(() => { paintConsumo(); renderDeltas(); }, 0); // after the whole script has run (TDZ)
 }
 for (const [t] of TABS) $('tb-' + t).onclick = () => { history.replaceState(null, '', '#' + t); show(t); };
 addEventListener('hashchange', () => show(location.hash.slice(1)));
@@ -1153,12 +1218,13 @@ function setButtons() {
   if (connecting) setPill('busy', 'Conectando…'); else if (running) setPill(demo ? 'demo' : 'live', demo ? 'Demo' : 'En vivo'); else if ($('pill').dataset.s !== 'err') setPill('off', 'Sin conectar'); $('bStop').disabled = !running && !connecting; $('bConnect').disabled = connecting || (running && !demo); $('bAll').disabled = connecting || (running && !demo); $('bDemo').disabled = connecting; }
 
 const last = {};
+let focus = null;   // while measuring a system on/off, only these keys are polled (faster power samples)
 async function loop() {
   let tick = 0;
   while (running) {
     if (paused) { await sleep(200); continue; }
     const now = Date.now();
-    const due = ALL.filter(p => !p.off && !(st[p.k] && st[p.k].unsup) && now - (last[p.k] || 0) >= p.every * 1000);
+    const due = ALL.filter(p => !p.off && !(st[p.k] && st[p.k].unsup) && (!focus || focus.has(p.k)) && now - (last[p.k] || 0) >= (focus ? 0.5 : p.every) * 1000);
     for (const p of due) {
       if (!running || paused) break;
       last[p.k] = Date.now();
@@ -1251,7 +1317,7 @@ async function send() {
 }
 
 // ---------- log ----------
-const LOGK = ['soc', 'socRaw', 'hvV', 'hvA', 'packA', 'speed', 'cellMin', 'cellMax', 'cellAvg', 'tBatAvg', 'tBatMax', 'tBatMin', 'tCool', 'tAmb', 'tMotor', 'wAC', 'wHeatCab', 'acV', 'acA', 'chV', 'chA', 'dcA', 'chgLvl', 'capAh', 'cycles', 'odo'];
+const LOGK = ['soc', 'socRaw', 'hvV', 'hvA', 'packA', 'speed', 'cellMin', 'cellMax', 'cellAvg', 'tBatAvg', 'tBatMax', 'tBatMin', 'tCool', 'tAmb', 'tMotor', 'wAC', 'wHeatCab', 'wHeatBat', 'acOn', 'acRpm', 'blower', 'acV', 'acA', 'chV', 'chA', 'dcA', 'chgLvl', 'capAh', 'cycles', 'odo'];
 const COLS = ['hora', 'fuente', 'kW'].concat(LOGK, ['soh', 'sohRefAh', 'v12']);
 try { rows = JSON.parse(localStorage.getItem('bolt.log') || '[]'); } catch (e) { rows = []; }
 function addRow() {
@@ -1311,7 +1377,7 @@ function paintValForm() {
 }
 function renderVal() {
   if (!$('vSel').options.length) {
-    const groups = { bat: 'Batería', cel: 'Celdas', tmp: 'Temperaturas', mod: 'Temperatura por módulo', drv: 'Manejo', aux: 'Accesorios y 12V', chg: 'Carga', std: 'Estándar SAE' };
+    const groups = { bat: 'Batería', cel: 'Celdas', tmp: 'Temperaturas', mod: 'Temperatura por módulo', drv: 'Manejo', aux: 'Accesorios y 12V', hvac: 'Clima, bombas y 12V (Consumo)', chg: 'Carga', std: 'Estándar SAE' };
     $('vSel').innerHTML = Object.entries(groups).map(([g, n]) => '<optgroup label="' + esc(n) + '">' + VLIST.filter(p => p.grp === g).map(p => `<option value="${p.k}">${esc(p.name)}${p.st === 'V' ? '' : p.st === 'C' ? ' (comunidad ✓)' : ' (SAE)'}</option>`).join('') + '</optgroup>').join('');
     $('vSrc').innerHTML = VSRC.map(([id, n]) => `<option value="${id}">${esc(n)}</option>`).join('');
   }
@@ -1370,6 +1436,130 @@ $('vCsv').onclick = async () => {
 };
 setInterval(() => { if ($('t-validar').classList.contains('on')) paintValNow(); }, 1000);
 if ($('t-validar').classList.contains('on')) renderVal();
+
+// ---------- detailed consumption (Consumo tab) ----------
+// Only A/C, cabin heater and battery heater have watt PIDs in the community list; everything on 12V
+// (lights, radio, screen, blower, pumps, seats) only shows inside the rest. Measured on/off deltas
+// use the car's own HV current (7E1 2414) and are the way to get per-system figures.
+const LOADS = [['wAC', 'Aire acondicionado (41B2)'], ['wHeatCab', 'Calefacción cabina (41B4)'], ['wHeatBat', 'Calentador batería (41B6)']];
+function becmKw() { const pv = packV(), a = val('packA'); return pv && a != null ? pv.v * a / 1000 : null; }
+function paintConsumo() {
+  if (!$('t-consumo').classList.contains('on')) return;
+  const kw = hvKw(), kw2 = becmKw(), ch = charging(), spd = val('speed') ?? val('spdStd'), pv = packV();
+  $('cTot').textContent = kw == null ? '--' : fmt(kw, 2) + ' kW';
+  $('cTotS').textContent = kw == null ? (running ? 'Esperando voltaje y corriente HV…' : 'Conecta el adaptador (o el demo).') :
+    'Voltaje' + (pv && pv.src ? ' (' + pv.src + ')' : '') + ' × corriente 7E1 2414' + (kw2 != null ? ' · el BECM (7E7 40D4) da ' + fmt(kw2, 2) + ' kW' : '') + (demo ? ' · DEMO' : '');
+  const parts = LOADS.map(([k, n]) => ({ k, n, w: val(k), un: st[k] && st[k].unsup }));
+  const sum = parts.reduce((a, x) => a + (x.w != null ? Math.max(0, x.w) : 0), 0) / 1000;
+  const parked = spd != null && spd <= 2, bad = kw != null && sum > Math.max(kw, 0) + 0.3, rest = kw == null || ch || bad ? null : kw - sum;
+  const scale = Math.max(Math.abs(kw || 0), sum, 0.5);
+  const row = (n, kwv, cls, note) => `<div class="cRow ${cls || ''}${kwv == null ? ' na' : ''}"><span>${esc(n)}</span><b>${kwv == null ? '--' : fmt(kwv, 2) + ' kW'}</b><i style="width:${kwv == null ? 0 : Math.min(100, Math.abs(kwv) / scale * 100).toFixed(1)}%"></i>${note ? '<span class="n">' + esc(note) + '</span>' : ''}</div>`;
+  $('cBars').innerHTML = parts.map(x => row(x.n, x.w == null ? null : x.w / 1000, '', x.un ? 'tu carro no contesta este PID' : 'PID de la lista comunitaria [VERIFICAR]')).join('') +
+    row(ch ? 'Resto (no aplica cargando)' : bad ? 'Resto (no se puede calcular: los PIDs pasan del total)' : parked ? 'Resto: 12V (luces, radio, pantalla, ventilador, bombas) y otros' : 'Resto: motor, 12V y otros', rest, 'rest', ch ? '' : 'total − los de arriba [INFERENCIA]');
+  let w = '';
+  if (ch) w = 'Cargando: la corriente HV incluye lo que entra del cargador, así que el reparto no se puede sacar ahora.';
+  else if (bad) w = 'Los PIDs de arriba suman ' + fmt(sum, 2) + ' kW, más que el total de ' + fmt(kw, 2) + ' kW. Al menos uno no es consumo real o tiene otra escala [VERIFICAR]. La prueba de prender y apagar lo aclara.';
+  else if (kw != null && !parked && spd != null) w = 'Manejando, casi todo el resto es el motor. El reparto de accesorios se ve mejor parado.';
+  $('cWarn').textContent = w;
+}
+setInterval(paintConsumo, 1000);
+
+const DSYS = [['ac_max', 'A/C al máximo (frío máximo, ventilador alto)', 'wAC'], ['ac_auto', 'A/C normal (auto, ~24 °C)', 'wAC'], ['heat', 'Calefacción al máximo', 'wHeatCab'],
+  ['blower', 'Solo ventilador al máximo (A/C apagado)', ''], ['low', 'Luces bajas', ''], ['high', 'Luces altas', ''], ['radio', 'Radio y pantalla con volumen alto', ''],
+  ['rear', 'Desempañador trasero', ''], ['seat', 'Asientos con calefacción', ''], ['wheel', 'Guía con calefacción', ''], ['wipers', 'Limpiaparabrisas rápido', ''], ['other', 'Otro (escríbelo)', '']];
+const DFOCUS = ['hvV', 'hvA', 'packA', 'speed', 'chgLvl', 'acA', 'dcA', 'wAC', 'wHeatCab', 'wHeatBat', 'acOn', 'acRpm', 'blower'];
+let dBase = null, dLast = null, dBusy = false;
+let deltas = [];
+try { deltas = JSON.parse(localStorage.getItem('bolt.deltas') || '[]'); if (!Array.isArray(deltas)) deltas = []; } catch (e) { deltas = []; }
+$('dSys').innerHTML = DSYS.map(([id, n]) => `<option value="${id}">${esc(n)}</option>`).join('');
+$('dSys').onchange = () => { $('dOther').hidden = $('dSys').value !== 'other'; dBase = null; dLast = null; $('dRes').innerHTML = ''; $('dVal').hidden = true; $('dMsg').textContent = ''; };
+function dName() { const id = $('dSys').value; return id === 'other' ? ($('dOther').value.trim().slice(0, 60) || 'Otro') : DSYS.find(d => d[0] === id)[1]; }
+function stats(a) { const n = a.length, m = a.reduce((x, y) => x + y, 0) / (n || 1); const sd = n > 1 ? Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / (n - 1)) : 0; return { n, m, sd, se: n ? sd / Math.sqrt(n) : 0 }; }
+async function measure(sec, label) {
+  focus = new Set(DFOCUS); for (const k of DFOCUS) last[k] = 0;
+  const t0 = Date.now(), a = [], b = []; let ts = st.hvA && st.hvA.ts || 0;
+  try {
+    while (Date.now() - t0 < sec * 1000) {
+      await sleep(100);
+      if (!running) throw new Error('se desconectó el adaptador');
+      const s = st.hvA;
+      if (s && s.ok && s.ts !== ts) { ts = s.ts; const k = hvKw(); if (k != null) a.push(k); const k2 = becmKw(); if (k2 != null) b.push(k2); }
+      $('dMsg').textContent = label + ': ' + Math.ceil(sec - (Date.now() - t0) / 1000) + ' s… (' + a.length + ' lecturas)';
+    }
+  } finally { focus = null; }
+  const pid = {}; for (const [k] of LOADS.concat([['acRpm'], ['acOn'], ['blower']])) pid[k] = val(k);
+  return { hv: stats(a), becm: stats(b), pid, spd: val('speed') ?? val('spdStd'), ts: Date.now() };
+}
+function dCheck() {
+  if (!running) return 'Conecta el adaptador primero.';
+  if (dBusy) return 'Ya estoy midiendo; espera.';
+  if (scanning) return 'Espera a que termine el escaneo de celdas.';
+  if (charging()) return 'Desconecta el cargador: cargando, la corriente HV no sirve para esto.';
+  const spd = val('speed') ?? val('spdStd');
+  if (!demo && spd != null && spd > 2) return 'Solo con el carro parado.';
+  return null;
+}
+$('dBase').onclick = async () => {
+  const e = dCheck(); if (e) { $('dMsg').textContent = e; return; }
+  dBusy = true; $('dRes').innerHTML = ''; $('dVal').hidden = true; dLast = null;
+  try {
+    dBase = await measure(20, 'Midiendo apagado');
+    if (dBase.hv.n < 5) { $('dMsg').textContent = 'Muy pocas lecturas de corriente (' + dBase.hv.n + '). Revisa que la corriente HV esté saliendo en el Panel y vuelve a intentar.'; dBase = null; }
+    else $('dMsg').textContent = 'Apagado: ' + fmt(dBase.hv.m, 2) + ' kW (' + dBase.hv.n + ' lecturas). Ahora prende "' + dName() + '", espera unos 30 s y toca "Medir prendido".';
+  } catch (er) { $('dMsg').textContent = 'No se pudo medir: ' + er.message; dBase = null; }
+  dBusy = false;
+};
+$('dOn').onclick = async () => {
+  if (!dBase) { $('dMsg').textContent = 'Primero toca "Medir apagado" con el sistema apagado.'; return; }
+  const e = dCheck(); if (e) { $('dMsg').textContent = e; return; }
+  dBusy = true;
+  try {
+    const on = await measure(20, 'Midiendo prendido');
+    if (on.hv.n < 5) { $('dMsg').textContent = 'Muy pocas lecturas de corriente (' + on.hv.n + '). Vuelve a intentar.'; dBusy = false; return; }
+    const d = on.hv.m - dBase.hv.m, unc = 2 * Math.sqrt(on.hv.se ** 2 + dBase.hv.se ** 2), seen = Math.abs(d) > Math.max(unc, 0.03);
+    const d2 = on.becm.n >= 5 && dBase.becm.n >= 5 ? on.becm.m - dBase.becm.m : null;
+    const sys = DSYS.find(x => x[0] === $('dSys').value), pk = sys[2];
+    const pb = pk ? dBase.pid[pk] : null, po = pk ? on.pid[pk] : null, pd = pb != null && po != null ? (po - pb) / 1000 : null;
+    let pidTxt = '', pidOk = null;
+    if (pk) {
+      if (pd == null) pidTxt = 'El PID ' + byK[pk].name + ' no tuvo lectura en las dos mediciones.';
+      else { const tol = Math.max(0.15, 0.1 * Math.abs(d)); pidOk = Math.abs(pd - d) <= tol;
+        pidTxt = 'El PID ' + byK[pk].name + ' pasó de ' + fmt(pb, 0) + ' W a ' + fmt(po, 0) + ' W (cambio ' + fmt(pd, 2) + ' kW): ' + (pidOk ? 'cuadra con la diferencia medida' : 'NO cuadra con la diferencia medida') + ' (margen ±' + fmt(tol, 2) + ' kW).'; }
+    }
+    dLast = { hora: new Date().toLocaleString('sv-SE'), datos: demo ? 'DEMO' : 'carro', sistema: dName(), apagado_kW: +dBase.hv.m.toFixed(3), prendido_kW: +on.hv.m.toFixed(3), diferencia_kW: +d.toFixed(3), margen_kW: +unc.toFixed(3), se_nota: seen ? 'si' : 'no',
+      becm_dif_kW: d2 == null ? '' : +d2.toFixed(3), lecturas: dBase.hv.n + '/' + on.hv.n, pid: pk || '', pid_apagado_W: pb == null ? '' : Math.round(pb), pid_prendido_W: po == null ? '' : Math.round(po), pid_cuadra: pidOk == null ? '' : pidOk ? 'si' : 'no' };
+    deltas.push(dLast); try { localStorage.setItem('bolt.deltas', JSON.stringify(deltas.slice(-500))); } catch (er) {}
+    $('dRes').innerHTML = '<b>' + esc(dLast.sistema) + ': ' + (seen ? (d >= 0 ? '+' : '') + fmt(d, 2) + ' kW' : 'no se distingue del ruido') + '</b> (margen ±' + fmt(unc, 2) + ' kW)' +
+      '<br><span class="note">Apagado ' + fmt(dBase.hv.m, 2) + ' kW → prendido ' + fmt(on.hv.m, 2) + ' kW · ' + dLast.lecturas + ' lecturas' + (d2 != null ? ' · el BECM da ' + fmt(d2, 2) + ' kW' : '') + (demo ? ' · DEMO, no cuenta' : '') + '</span>' +
+      (pidTxt ? '<br>' + esc(pidTxt) : '');
+    $('dMsg').textContent = 'Guardado. Puedes apagarlo.';
+    $('dVal').hidden = !(pk && seen && po != null);
+    $('dVal').dataset.k = pk || ''; $('dVal').dataset.ref = pb != null ? Math.round(pb + d * 1000) : '';
+    renderDeltas();
+  } catch (er) { $('dMsg').textContent = 'No se pudo medir: ' + er.message; }
+  dBusy = false;
+};
+$('dVal').onclick = () => {
+  const k = $('dVal').dataset.k; if (!k) return;
+  history.replaceState(null, '', '#validar'); show('validar');
+  $('vSel').value = k; $('vSrc').value = 'prueba'; $('vRes').value = 'auto'; $('vRef').value = $('dVal').dataset.ref;
+  $('vNote').value = 'Prueba prender/apagar parado: ' + (dLast ? dLast.sistema + ', diferencia HV ' + dLast.diferencia_kW + ' kW' : '');
+  paintValForm();
+  $('vMsg').textContent = 'Llené el formulario con la diferencia medida. Deja el sistema prendido y toca Guardar comparación.';
+};
+const DCOLS = ['hora', 'datos', 'sistema', 'apagado_kW', 'prendido_kW', 'diferencia_kW', 'margen_kW', 'se_nota', 'becm_dif_kW', 'lecturas', 'pid', 'pid_apagado_W', 'pid_prendido_W', 'pid_cuadra'];
+function renderDeltas() {
+  $('dTbl').innerHTML = deltas.length ? '<thead><tr><th>Hora</th><th>Sistema</th><th>Diferencia</th><th>PID</th></tr></thead><tbody>' +
+    deltas.slice().reverse().map(r => `<tr><td>${esc(r.hora)}${r.datos !== 'carro' ? '<br><span class="note">DEMO</span>' : ''}</td><td>${esc(r.sistema)}</td><td>${r.se_nota === 'si' ? esc(fmt(r.diferencia_kW, 2)) + ' kW' : 'no se nota'}<br><span class="note">±${esc(fmt(r.margen_kW, 2))} kW</span></td><td>${r.pid ? esc(r.pid) + ': ' + (r.pid_cuadra === 'si' ? 'cuadra' : r.pid_cuadra === 'no' ? 'no cuadra' : 'sin lectura') : '—'}</td></tr>`).join('') + '</tbody>' : '<tbody><tr><td>Todavía no hay mediciones.</td></tr></tbody>';
+}
+$('dCopy').onclick = async () => { try { await navigator.clipboard.writeText(B.toCSV(deltas, DCOLS)); $('dMsg').textContent = 'CSV copiado (' + deltas.length + ' mediciones).'; } catch (e) { $('dMsg').textContent = 'No se pudo copiar: ' + e.message; } };
+let dClearArm = 0;
+$('dClear').onclick = () => {
+  if (!deltas.length) return;
+  if (Date.now() - dClearArm > 4000) { dClearArm = Date.now(); $('dClear').textContent = 'Toca otra vez para borrar ' + deltas.length; setTimeout(() => { $('dClear').textContent = 'Borrar todas'; }, 4000); return; }
+  dClearArm = 0; deltas = []; try { localStorage.setItem('bolt.deltas', '[]'); } catch (e) {} $('dClear').textContent = 'Borrar todas'; renderDeltas();
+};
+if ($('t-consumo').classList.contains('on')) { paintConsumo(); renderDeltas(); }
 
 // ---------- PID table ----------
 function renderPids() {
