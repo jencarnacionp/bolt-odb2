@@ -257,8 +257,8 @@ footer b{color:var(--ink);font-weight:600}
       <input id="dOther" type="text" autocomplete="off" placeholder="Escribe cuál" hidden>
       <ol class="note" style="padding-left:20px;margin:4px 0">
         <li>Carro encendido, en Park y sin cargar. Deja todo lo demás igual.</li>
-        <li>Con el sistema <b>apagado</b>, toca "Medir apagado" y no toques nada por 20 segundos.</li>
-        <li>Préndelo, espera unos 30 segundos a que se estabilice y toca "Medir prendido".</li>
+        <li>Con el sistema <b>apagado</b>, toca "Medir apagado" y no toques nada por 60 segundos.</li>
+        <li>Préndelo y espera <b>2 minutos</b> a que se estabilice (el A/C y la calefacción tardan en llegar a su consumo real). Toca "Medir prendido" y déjalo prendido otros 60 segundos.</li>
       </ol>
       <div class="row"><button id="dBase">1. Medir apagado</button><button id="dOn">2. Medir prendido</button></div>
       <p class="note" id="dMsg" role="status"></p>
@@ -391,7 +391,8 @@ footer b{color:var(--ink);font-weight:600}
     P('socRaw', 'Carga real (SOC raw HD)', 'bat', 0x7E4, 0x43AF, 2, 100 / 65535, { unit: '%', every: 5, dec: 2 }),
     P('hvV', 'Voltaje HV (motor)', 'bat', 0x7E1, 0x2885, 2, 0.01, { unit: 'V', every: 1, dec: 1 }),
     P('hvA', 'Corriente HV (motor)', 'bat', 0x7E1, 0x2414, 2, 0.05, { signed: true, unit: 'A', every: 1, dec: 1 }),
-    P('packA', 'Corriente del pack HD', 'bat', 0x7E7, 0x40D4, 2, 0.05, { signed: true, unit: 'A', every: 1, dec: 1 }),
+    // Sign flipped Dec 20: in his DC fast charge 7E1 2414 read -124.2 A and 7E7 40D4 +124.6 A, so the list's raw sign is opposite; now + = out of the battery like hvA
+    P('packA', 'Corriente del pack HD', 'bat', 0x7E7, 0x40D4, 2, -0.05, { signed: true, unit: 'A', every: 1, dec: 1 }),
     P('capAh', 'Capacidad (2019+)', 'bat', 0x7E4, 0x45F9, 2, 0.01, { unit: 'Ah', every: 60, dec: 1 }),
     P('capAhOld', 'Capacidad (2017-2018)', 'bat', 0x7E4, 0x41A3, 2, 0.1, { unit: 'Ah', every: 60, dec: 1, off: true }),
     P('cycles', 'Número de cargas', 'bat', 0x7E4, 0x43A5, 2, 1, { unit: '', every: 60, dec: 0 }),
@@ -1235,7 +1236,7 @@ async function loop() {
         if (e.kind === 'timeout' && !running) break;
         const s = st[p.k] = Object.assign(st[p.k] || {}, { ok: false, err: e.message });
         s.fails = (s.fails || 0) + 1;
-        if (s.fails >= 3 && (e.kind === 'nodata' || e.kind === 'nrc')) {
+        if (s.fails >= 3 && !focus && (e.kind === 'nodata' || e.kind === 'nrc')) {   // not while measuring: a load PID can skip replies (Dec 20, 41B4)
           s.unsup = true;
           if (p.k === 'capAh') byK.capAhOld.off = false;
         }
@@ -1475,20 +1476,27 @@ $('dSys').innerHTML = DSYS.map(([id, n]) => `<option value="${id}">${esc(n)}</op
 $('dSys').onchange = () => { $('dOther').hidden = $('dSys').value !== 'other'; dBase = null; dLast = null; $('dRes').innerHTML = ''; $('dVal').hidden = true; $('dMsg').textContent = ''; };
 function dName() { const id = $('dSys').value; return id === 'other' ? ($('dOther').value.trim().slice(0, 60) || 'Otro') : DSYS.find(d => d[0] === id)[1]; }
 function stats(a) { const n = a.length, m = a.reduce((x, y) => x + y, 0) / (n || 1); const sd = n > 1 ? Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / (n - 1)) : 0; return { n, m, sd, se: n ? sd / Math.sqrt(n) : 0 }; }
+const DWIN = 60;          // seconds per window (20 s was too short for A/C and heater, Dec 20 tests)
+const DPIDS = ['wAC', 'wHeatCab', 'wHeatBat'];
 async function measure(sec, label) {
-  focus = new Set(DFOCUS); for (const k of DFOCUS) last[k] = 0;
-  const t0 = Date.now(), a = [], b = []; let ts = st.hvA && st.hvA.ts || 0;
+  focus = new Set(DFOCUS); for (const k of DFOCUS) { last[k] = 0; if (st[k] && st[k].unsup) { st[k].unsup = false; st[k].fails = 0; } }
+  const t0 = Date.now(), a = [], at = [], b = [], ps = Object.fromEntries(DPIDS.map(k => [k, []])), pts = {};
+  let ts = st.hvA && st.hvA.ts || 0;
+  for (const k of DPIDS) pts[k] = st[k] && st[k].ts || 0;
   try {
     while (Date.now() - t0 < sec * 1000) {
       await sleep(100);
       if (!running) throw new Error('se desconectó el adaptador');
       const s = st.hvA;
-      if (s && s.ok && s.ts !== ts) { ts = s.ts; const k = hvKw(); if (k != null) a.push(k); const k2 = becmKw(); if (k2 != null) b.push(k2); }
-      $('dMsg').textContent = label + ': ' + Math.ceil(sec - (Date.now() - t0) / 1000) + ' s… (' + a.length + ' lecturas)';
+      if (s && s.ok && s.ts !== ts) { ts = s.ts; const k = hvKw(); if (k != null) { a.push(k); at.push(Date.now() - t0); } const k2 = becmKw(); if (k2 != null) b.push(k2); }
+      // every fresh, successful read of each load PID during the window (a "no data" reply is skipped, not counted as 0)
+      for (const k of DPIDS) { const q = st[k]; if (q && q.ok && q.ts !== pts[k] && q.ts >= t0) { pts[k] = q.ts; ps[k].push(q.v); } }
+      $('dMsg').textContent = label + ': ' + Math.ceil(sec - (Date.now() - t0) / 1000) + ' s… (' + a.length + ' lecturas de potencia)';
     }
   } finally { focus = null; }
-  const pid = {}; for (const [k] of LOADS.concat([['acRpm'], ['acOn'], ['blower']])) pid[k] = val(k);
-  return { hv: stats(a), becm: stats(b), pid, spd: val('speed') ?? val('spdStd'), ts: Date.now() };
+  const half = sec * 500, h1 = a.filter((x, i) => at[i] < half), h2 = a.filter((x, i) => at[i] >= half);
+  const pid = {}; for (const k of DPIDS) pid[k] = ps[k].length ? { m: ps[k].reduce((x, y) => x + y, 0) / ps[k].length, n: ps[k].length } : { m: null, n: 0 };
+  return { hv: stats(a), becm: stats(b), h1: stats(h1), h2: stats(h2), pid, spd: val('speed') ?? val('spdStd'), ts: Date.now() };
 }
 function dCheck() {
   if (!running) return 'Conecta el adaptador primero.';
@@ -1499,13 +1507,14 @@ function dCheck() {
   if (!demo && spd != null && spd > 2) return 'Solo con el carro parado.';
   return null;
 }
+function drift(w) { return w.h1.n >= 3 && w.h2.n >= 3 ? w.h2.m - w.h1.m : 0; }
 $('dBase').onclick = async () => {
   const e = dCheck(); if (e) { $('dMsg').textContent = e; return; }
   dBusy = true; $('dRes').innerHTML = ''; $('dVal').hidden = true; dLast = null;
   try {
-    dBase = await measure(20, 'Midiendo apagado');
-    if (dBase.hv.n < 5) { $('dMsg').textContent = 'Muy pocas lecturas de corriente (' + dBase.hv.n + '). Revisa que la corriente HV esté saliendo en el Panel y vuelve a intentar.'; dBase = null; }
-    else $('dMsg').textContent = 'Apagado: ' + fmt(dBase.hv.m, 2) + ' kW (' + dBase.hv.n + ' lecturas). Ahora prende "' + dName() + '", espera unos 30 s y toca "Medir prendido".';
+    dBase = await measure(DWIN, 'Midiendo apagado');
+    if (dBase.hv.n < 10) { $('dMsg').textContent = 'Muy pocas lecturas de corriente (' + dBase.hv.n + '). Revisa que la corriente HV esté saliendo en el Panel y vuelve a intentar.'; dBase = null; }
+    else $('dMsg').textContent = 'Apagado: ' + fmt(dBase.hv.m, 2) + ' kW (' + dBase.hv.n + ' lecturas). Ahora prende "' + dName() + '", espera 2 minutos y toca "Medir prendido".';
   } catch (er) { $('dMsg').textContent = 'No se pudo medir: ' + er.message; dBase = null; }
   dBusy = false;
 };
@@ -1514,43 +1523,54 @@ $('dOn').onclick = async () => {
   const e = dCheck(); if (e) { $('dMsg').textContent = e; return; }
   dBusy = true;
   try {
-    const on = await measure(20, 'Midiendo prendido');
-    if (on.hv.n < 5) { $('dMsg').textContent = 'Muy pocas lecturas de corriente (' + on.hv.n + '). Vuelve a intentar.'; dBusy = false; return; }
+    const on = await measure(DWIN, 'Midiendo prendido (déjalo prendido)');
+    if (on.hv.n < 10) { $('dMsg').textContent = 'Muy pocas lecturas de corriente (' + on.hv.n + '). Vuelve a intentar.'; dBusy = false; return; }
     const d = on.hv.m - dBase.hv.m, unc = 2 * Math.sqrt(on.hv.se ** 2 + dBase.hv.se ** 2), seen = Math.abs(d) > Math.max(unc, 0.03);
-    const d2 = on.becm.n >= 5 && dBase.becm.n >= 5 ? on.becm.m - dBase.becm.m : null;
+    const d2 = on.becm.n >= 10 && dBase.becm.n >= 10 ? on.becm.m - dBase.becm.m : null;
+    const dr = drift(on), moving = Math.abs(dr) > Math.max(0.15, 0.1 * Math.abs(d));
     const sys = DSYS.find(x => x[0] === $('dSys').value), pk = sys[2];
-    const pb = pk ? dBase.pid[pk] : null, po = pk ? on.pid[pk] : null, pd = pb != null && po != null ? (po - pb) / 1000 : null;
-    let pidTxt = '', pidOk = null;
-    if (pk) {
-      if (pd == null) pidTxt = 'El PID ' + byK[pk].name + ' no tuvo lectura en las dos mediciones.';
-      else { const tol = Math.max(0.15, 0.1 * Math.abs(d)); pidOk = Math.abs(pd - d) <= tol;
-        pidTxt = 'El PID ' + byK[pk].name + ' pasó de ' + fmt(pb, 0) + ' W a ' + fmt(po, 0) + ' W (cambio ' + fmt(pd, 2) + ' kW): ' + (pidOk ? 'cuadra con la diferencia medida' : 'NO cuadra con la diferencia medida') + ' (margen ±' + fmt(tol, 2) + ' kW).'; }
+    const lines = [], row = {};
+    let pidOk = null;
+    for (const k of DPIDS) {
+      const pb = dBase.pid[k], po = on.pid[k];
+      row[k + '_apagado_W'] = pb.m == null ? '' : Math.round(pb.m); row[k + '_prendido_W'] = po.m == null ? '' : Math.round(po.m); row[k + '_lecturas'] = pb.n + '/' + po.n;
+      const nm = byK[k].name;
+      if (po.m == null) { lines.push(nm + ': sin lectura mientras estaba prendido' + (k === pk ? ' (tu carro no contestó ese PID en la ventana).' : '.')); continue; }
+      const base = pb.m == null ? 0 : pb.m, pd = (po.m - base) / 1000;
+      let t = nm + ': ' + (pb.m == null ? 'sin lectura apagado' : fmt(pb.m, 0) + ' W') + ' → ' + fmt(po.m, 0) + ' W promedio (' + po.n + ' lecturas), cambio ' + fmt(pd, 2) + ' kW';
+      if (k === pk) { const tol = Math.max(0.15, 0.1 * Math.abs(d)); pidOk = Math.abs(pd - d) <= tol; t += ': ' + (pidOk ? 'cuadra' : 'NO cuadra') + ' con la diferencia medida (margen ±' + fmt(tol, 2) + ' kW)'; }
+      lines.push(t + '.');
     }
-    dLast = { hora: new Date().toLocaleString('sv-SE'), datos: demo ? 'DEMO' : 'carro', sistema: dName(), apagado_kW: +dBase.hv.m.toFixed(3), prendido_kW: +on.hv.m.toFixed(3), diferencia_kW: +d.toFixed(3), margen_kW: +unc.toFixed(3), se_nota: seen ? 'si' : 'no',
-      becm_dif_kW: d2 == null ? '' : +d2.toFixed(3), lecturas: dBase.hv.n + '/' + on.hv.n, pid: pk || '', pid_apagado_W: pb == null ? '' : Math.round(pb), pid_prendido_W: po == null ? '' : Math.round(po), pid_cuadra: pidOk == null ? '' : pidOk ? 'si' : 'no' };
+    dLast = Object.assign({ hora: new Date().toLocaleString('sv-SE'), datos: demo ? 'DEMO' : 'carro', sistema: dName(), ventana_s: DWIN, apagado_kW: +dBase.hv.m.toFixed(3), prendido_kW: +on.hv.m.toFixed(3), diferencia_kW: +d.toFixed(3), margen_kW: +unc.toFixed(3), se_nota: seen ? 'si' : 'no',
+      cambiando_kW: +dr.toFixed(3), estable: moving ? 'no' : 'si', becm_dif_kW: d2 == null ? '' : +d2.toFixed(3), lecturas: dBase.hv.n + '/' + on.hv.n, pid: pk || '', pid_cuadra: pidOk == null ? '' : pidOk ? 'si' : 'no' }, row);
     deltas.push(dLast); try { localStorage.setItem('bolt.deltas', JSON.stringify(deltas.slice(-500))); } catch (er) {}
     $('dRes').innerHTML = '<b>' + esc(dLast.sistema) + ': ' + (seen ? (d >= 0 ? '+' : '') + fmt(d, 2) + ' kW' : 'no se distingue del ruido') + '</b> (margen ±' + fmt(unc, 2) + ' kW)' +
-      '<br><span class="note">Apagado ' + fmt(dBase.hv.m, 2) + ' kW → prendido ' + fmt(on.hv.m, 2) + ' kW · ' + dLast.lecturas + ' lecturas' + (d2 != null ? ' · el BECM da ' + fmt(d2, 2) + ' kW' : '') + (demo ? ' · DEMO, no cuenta' : '') + '</span>' +
-      (pidTxt ? '<br>' + esc(pidTxt) : '');
-    $('dMsg').textContent = 'Guardado. Puedes apagarlo.';
-    $('dVal').hidden = !(pk && seen && po != null);
-    $('dVal').dataset.k = pk || ''; $('dVal').dataset.ref = pb != null ? Math.round(pb + d * 1000) : '';
+      '<br><span class="note">Apagado ' + fmt(dBase.hv.m, 2) + ' kW → prendido ' + fmt(on.hv.m, 2) + ' kW · ' + dLast.lecturas + ' lecturas en ' + DWIN + ' s' + (d2 != null ? ' · el BECM da ' + fmt(d2, 2) + ' kW' : '') + (demo ? ' · DEMO, no cuenta' : '') + '</span>' +
+      (moving ? '<br><b>Todavía estaba ' + (dr > 0 ? 'subiendo' : 'bajando') + '</b> (' + (dr > 0 ? '+' : '') + fmt(dr, 2) + ' kW entre la primera y la segunda mitad). Repite esperando más antes de medir.' : '') +
+      lines.map(t => '<br>' + esc(t)).join('');
+    $('dMsg').textContent = 'Guardado. Ya puedes apagarlo: los promedios quedaron guardados.';
+    const po = pk ? on.pid[pk] : null;
+    $('dVal').hidden = !(pk && seen && po && po.m != null);
     renderDeltas();
   } catch (er) { $('dMsg').textContent = 'No se pudo medir: ' + er.message; }
   dBusy = false;
 };
+// Saves the comparison straight from the window averages (Dec 20 bug: the old flow read the live PID at save time, after he had turned the A/C off, and stored 0 W)
 $('dVal').onclick = () => {
-  const k = $('dVal').dataset.k; if (!k) return;
-  history.replaceState(null, '', '#validar'); show('validar');
-  $('vSel').value = k; $('vSrc').value = 'prueba'; $('vRes').value = 'auto'; $('vRef').value = $('dVal').dataset.ref;
-  $('vNote').value = 'Prueba prender/apagar parado: ' + (dLast ? dLast.sistema + ', diferencia HV ' + dLast.diferencia_kW + ' kW' : '');
-  paintValForm();
-  $('vMsg').textContent = 'Llené el formulario con la diferencia medida. Deja el sistema prendido y toca Guardar comparación.';
+  const r0 = dLast, k = r0 && r0.pid; if (!k) return;
+  const p = byK[k], app = r0[k + '_prendido_W'], base = r0[k + '_apagado_W'] === '' ? 0 : r0[k + '_apagado_W'];
+  if (app === '') { $('dMsg').textContent = 'No hubo lecturas del PID mientras estaba prendido; no hay nada que anotar.'; return; }
+  const ref = Math.round(base + r0.diferencia_kW * 1000), t = vTol(p, ref), dif = app - ref, res = Math.abs(dif) <= t ? 'ok' : 'no';
+  vals.push({ hora: r0.hora, datos: r0.datos, k, dato: p.name, modulo: B.hex(p.h, 3), pedido: B.hex(p.mode, 2) + ' ' + B.hex(p.pid, 4), bytes: 'promedio de ' + r0[k + '_lecturas'].split('/')[1] + ' lecturas en ' + r0.ventana_s + ' s', app, unidad: p.unit,
+    ref, src: 'prueba', res, dif, margen: +t.toPrecision(3), nota: 'Prueba prender/apagar parado: ' + r0.sistema + ', diferencia HV ' + r0.diferencia_kW + ' kW' + (r0.estable === 'no' ? ' (todavía cambiando)' : '') });
+  vSaveStore(); paintTags();
+  $('dVal').hidden = true;
+  $('dMsg').textContent = 'Anotado en Validar: ' + (res === 'ok' ? 'cuadró' : 'no cuadró') + ' (PID ' + fmt(app, 0) + ' W vs ' + fmt(ref, 0) + ' W' + (r0.datos !== 'carro' ? ', DEMO, no cuenta' : '') + ').';
 };
-const DCOLS = ['hora', 'datos', 'sistema', 'apagado_kW', 'prendido_kW', 'diferencia_kW', 'margen_kW', 'se_nota', 'becm_dif_kW', 'lecturas', 'pid', 'pid_apagado_W', 'pid_prendido_W', 'pid_cuadra'];
+const DCOLS = ['hora', 'datos', 'sistema', 'ventana_s', 'apagado_kW', 'prendido_kW', 'diferencia_kW', 'margen_kW', 'se_nota', 'cambiando_kW', 'estable', 'becm_dif_kW', 'lecturas', 'pid', 'pid_cuadra'].concat(...DPIDS.map(k => [k + '_apagado_W', k + '_prendido_W', k + '_lecturas']));
 function renderDeltas() {
   $('dTbl').innerHTML = deltas.length ? '<thead><tr><th>Hora</th><th>Sistema</th><th>Diferencia</th><th>PID</th></tr></thead><tbody>' +
-    deltas.slice().reverse().map(r => `<tr><td>${esc(r.hora)}${r.datos !== 'carro' ? '<br><span class="note">DEMO</span>' : ''}</td><td>${esc(r.sistema)}</td><td>${r.se_nota === 'si' ? esc(fmt(r.diferencia_kW, 2)) + ' kW' : 'no se nota'}<br><span class="note">±${esc(fmt(r.margen_kW, 2))} kW</span></td><td>${r.pid ? esc(r.pid) + ': ' + (r.pid_cuadra === 'si' ? 'cuadra' : r.pid_cuadra === 'no' ? 'no cuadra' : 'sin lectura') : '—'}</td></tr>`).join('') + '</tbody>' : '<tbody><tr><td>Todavía no hay mediciones.</td></tr></tbody>';
+    deltas.slice().reverse().map(r => `<tr><td>${esc(r.hora)}${r.datos !== 'carro' ? '<br><span class="note">DEMO</span>' : ''}</td><td>${esc(r.sistema)}</td><td>${r.se_nota === 'si' ? esc(fmt(r.diferencia_kW, 2)) + ' kW' : 'no se nota'}<br><span class="note">±${esc(fmt(r.margen_kW, 2))} kW${r.estable === 'no' ? ', todavía cambiando' : ''}${r.ventana_s ? '' : ', prueba vieja de 20 s'}</span></td><td>${r.pid ? esc(r.pid) + ': ' + (r.pid_cuadra === 'si' ? 'cuadra' : r.pid_cuadra === 'no' ? 'no cuadra' : 'sin lectura') : '—'}</td></tr>`).join('') + '</tbody>' : '<tbody><tr><td>Todavía no hay mediciones.</td></tr></tbody>';
 }
 $('dCopy').onclick = async () => { try { await navigator.clipboard.writeText(B.toCSV(deltas, DCOLS)); $('dMsg').textContent = 'CSV copiado (' + deltas.length + ' mediciones).'; } catch (e) { $('dMsg').textContent = 'No se pudo copiar: ' + e.message; } };
 let dClearArm = 0;
